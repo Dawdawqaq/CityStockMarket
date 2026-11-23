@@ -1,0 +1,164 @@
+using System;
+using Game.Agents;
+using Game.Buildings;
+using Game.Companies;
+using Game.Economy;
+using Game.Prefabs;
+using Game.Simulation;
+using Unity.Burst;
+using Unity.Burst.Intrinsics;
+using Unity.Collections;
+using Unity.Entities;
+
+namespace CityStockMarket
+{
+    internal readonly struct BrandIndustryKey : IEquatable<BrandIndustryKey>
+    {
+        internal readonly Entity Brand;
+        internal readonly Sector Sector;
+        internal readonly Resource Product;
+
+        internal BrandIndustryKey(Entity brand, Sector sector, Resource product)
+        {
+            Brand = brand;
+            Sector = sector;
+            Product = product;
+        }
+
+        public bool Equals(BrandIndustryKey other) => Brand == other.Brand && Sector == other.Sector && Product == other.Product;
+
+        public override int GetHashCode()
+        {
+            ulong product = (ulong)Product;
+            return unchecked((Brand.GetHashCode() * 397 ^ (int)Sector) * 397 ^ (int)(product ^ (product >> 32)));
+        }
+    }
+
+    internal struct BrandStatistics
+    {
+        internal int Locations;
+        internal int Workers;
+        internal int Capacity;
+        internal long Profit;
+        internal long Income;
+        internal int ReportingLocations;
+        internal long TaxRateTotal;
+    }
+
+    internal readonly struct BranchKey : IEquatable<BranchKey>
+    {
+        internal readonly Entity Brand;
+        internal readonly Entity Building;
+
+        internal BranchKey(Entity brand, Entity building)
+        {
+            Brand = brand;
+            Building = building;
+        }
+
+        public bool Equals(BranchKey other) => Brand == other.Brand && Building == other.Building;
+        public override int GetHashCode() => unchecked(Brand.GetHashCode() * 397 ^ Building.GetHashCode());
+    }
+
+    internal struct BranchSize
+    {
+        internal int Workers;
+        internal int Capacity;
+    }
+
+    [BurstCompile]
+    internal struct BrandStatisticsJob : IJobChunk
+    {
+        [ReadOnly] internal ComponentTypeHandle<CompanyData> Companies;
+        [ReadOnly] internal ComponentTypeHandle<PropertyRenter> Renters;
+        [ReadOnly] internal ComponentTypeHandle<WorkProvider> WorkProviders;
+        [ReadOnly] internal ComponentTypeHandle<CompanyStatisticData> Statistics;
+        [ReadOnly] internal BufferTypeHandle<Employee> Employees;
+        [ReadOnly] internal ComponentTypeHandle<CommercialCompany> Commercial;
+        [ReadOnly] internal ComponentTypeHandle<OfficeCompany> Office;
+        [ReadOnly] internal ComponentTypeHandle<Game.Companies.ExtractorCompany> Extractor;
+        [ReadOnly] internal ComponentTypeHandle<Game.Companies.StorageCompany> Storage;
+        [ReadOnly] internal ComponentTypeHandle<PrefabRef> Prefabs;
+        [ReadOnly] internal ComponentLookup<IndustrialProcessData> Processes;
+        [ReadOnly] internal NativeArray<int> TaxRates;
+        internal NativeParallelHashMap<Entity, BrandStatistics> Brands;
+        internal NativeParallelHashMap<BrandIndustryKey, IndustryActivity> Industries;
+        internal NativeParallelHashMap<BranchKey, BranchSize> Branches;
+
+        public void Execute(in ArchetypeChunk chunk, int chunkIndex, bool useEnabledMask, in v128 chunkEnabledMask)
+        {
+            var companies = chunk.GetNativeArray(ref Companies);
+            var renters = chunk.GetNativeArray(ref Renters);
+            var workplaces = chunk.GetNativeArray(ref WorkProviders);
+            var employees = chunk.GetBufferAccessor(ref Employees);
+            var statistics = chunk.GetNativeArray(ref Statistics);
+            var prefabRefs = chunk.GetNativeArray(ref Prefabs);
+            bool isStorage = chunk.Has(ref Storage);
+            bool isExtractor = chunk.Has(ref Extractor);
+            Sector sector = isStorage ? Sector.Storage : chunk.Has(ref Office) ? Sector.Office : chunk.Has(ref Commercial) ? Sector.Retail
+                : isExtractor ? Sector.Extraction : Sector.Manufacturing;
+
+            var enumerator = new ChunkEntityEnumerator(useEnabledMask, chunkEnabledMask, chunk.Count);
+            while (enumerator.NextEntityIndex(out int index))
+            {
+                Entity brand = companies[index].m_Brand;
+                if (brand == Entity.Null || renters[index].m_Property == Entity.Null)
+                    continue;
+
+                Resource resource = Processes.TryGetComponent(prefabRefs[index].m_Prefab, out var process)
+                    ? process.m_Output.m_Resource
+                    : Resource.NoResource;
+                Sector locationSector = !isStorage && isExtractor && resource == Resource.Fish ? Sector.Fishing : sector;
+                int workers = employees.Length > 0 ? employees[index].Length : 0;
+
+                // 同一品牌可能经营多种产品，按营业点分别汇总原版的产出分类。
+                var industry = new BrandIndustryKey(brand, locationSector, resource);
+                Industries.TryGetValue(industry, out IndustryActivity activity);
+                activity.Locations++;
+                activity.Workers += workers;
+                Industries[industry] = activity;
+
+                // 仓储只进入行业概览，原有估值仍计算生产及商业营业点。
+                if (isStorage || !workplaces.IsCreated || employees.Length == 0)
+                    continue;
+
+                // 同一品牌在同一栋楼里的营业点合并，定位时只访问该楼一次。
+                var branch = new BranchKey(brand, renters[index].m_Property);
+                Branches.TryGetValue(branch, out BranchSize size);
+                size.Workers += workers;
+                size.Capacity += workplaces[index].m_MaxWorkers;
+                Branches[branch] = size;
+
+                Brands.TryGetValue(brand, out var aggregate);
+                aggregate.Locations++;
+                aggregate.Workers += workers;
+                aggregate.Capacity += workplaces[index].m_MaxWorkers;
+                aggregate.TaxRateTotal += GetTaxRate(locationSector, resource);
+                if (statistics.IsCreated && statistics[index].m_Income > 0)
+                {
+                    aggregate.Income += statistics[index].m_Income;
+                    aggregate.Profit += statistics[index].m_Profit;
+                    aggregate.ReportingLocations++;
+                }
+                Brands[brand] = aggregate;
+            }
+        }
+
+        private int GetTaxRate(Sector sector, Resource resource)
+        {
+            if (resource == Resource.NoResource)
+            {
+                TaxAreaType area = sector == Sector.Office ? TaxAreaType.Office
+                    : sector == Sector.Retail ? TaxAreaType.Commercial : TaxAreaType.Industrial;
+                return TaxSystem.GetTaxRate(area, TaxRates);
+            }
+
+            switch (sector)
+            {
+                case Sector.Office: return TaxSystem.GetOfficeTaxRate(resource, TaxRates);
+                case Sector.Retail: return TaxSystem.GetCommercialTaxRate(resource, TaxRates);
+                default: return TaxSystem.GetIndustrialTaxRate(resource, TaxRates);
+            }
+        }
+    }
+}

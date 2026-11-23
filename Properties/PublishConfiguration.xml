@@ -1,0 +1,7 @@
+<Publish>
+    <DisplayName Value="CityStockMarket" />
+    <ShortDescription Value="以本地企业经营数据驱动的城市股市" />
+    <LongDescription>查看本地品牌的报价与历史走势，使用独立投资账户交易，持仓与行情随城市存档保存。</LongDescription>
+    <ModVersion Value="1.0.0" />
+    <GameVersion Value="1.6.4f1" />
+</Publish>

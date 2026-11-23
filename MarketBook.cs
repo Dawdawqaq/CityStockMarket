@@ -1,0 +1,523 @@
+using System;
+using System.Collections.Generic;
+using Colossal.Serialization.Entities;
+
+namespace CityStockMarket
+{
+    internal readonly struct DividendSettlement
+    {
+        internal readonly int Month;
+        internal readonly int PaidStocks;
+        internal readonly int EligibleStocks;
+        internal readonly long PaidCents;
+        internal readonly bool CashLimited;
+
+        internal DividendSettlement(int month, int paidStocks, int eligibleStocks, long paidCents, bool cashLimited)
+        {
+            Month = month;
+            PaidStocks = paidStocks;
+            EligibleStocks = eligibleStocks;
+            PaidCents = paidCents;
+            CashLimited = cashLimited;
+        }
+    }
+
+    internal enum Sector
+    {
+        Manufacturing, Retail, Office, Extraction, Fishing, Storage
+    }
+
+    internal enum ListingStatus
+    {
+        AwaitingSnapshot, WarmingUp, ProfitUnavailable, Trading, Halted
+    }
+
+    internal struct IndustryActivity
+    {
+        internal int Locations;
+        internal int Workers;
+
+        internal void Add(IndustryActivity other)
+        {
+            Locations += other.Locations;
+            Workers += other.Workers;
+        }
+
+        internal int CompareWeight(IndustryActivity other)
+        {
+            int workers = Workers.CompareTo(other.Workers);
+            return workers != 0 ? workers : Locations.CompareTo(other.Locations);
+        }
+    }
+
+    internal struct PriceBar
+    {
+        internal int Open;
+        internal int High;
+        internal int Low;
+        internal int Close;
+
+        internal PriceBar(int open, int close)
+        {
+            Open = open;
+            High = Math.Max(open, close);
+            Low = Math.Min(open, close);
+            Close = close;
+        }
+
+        internal void Record(int price)
+        {
+            High = Math.Max(High, price);
+            Low = Math.Min(Low, price);
+            Close = price;
+        }
+    }
+
+    internal sealed class Listing
+    {
+        private const int ProfitSampleAttempts = 3;
+        private int missingProfitSamples;
+
+        internal string Id;
+        internal string Name;
+        internal string Alias = string.Empty;
+        internal int Ticker;
+        internal string DisplayName => Alias.Length != 0 ? Alias : Name;
+        internal Sector Sector;
+        internal string Product = string.Empty;
+        internal readonly IndustryActivity[] Business = new IndustryActivity[(int)Sector.Storage + 1];
+        internal readonly Dictionary<(Sector Sector, string Product), IndustryActivity> BusinessProducts =
+            new Dictionary<(Sector, string), IndustryActivity>();
+        internal int Locations;
+        internal int Workers;
+        internal int Capacity;
+        internal long Profit;
+        internal long Income;
+        internal int ReportingLocations;
+        internal ListingStatus Status { get; private set; }
+        internal bool Active => Status == ListingStatus.Trading;
+        internal uint OpeningFrame;
+        internal int Price = 10000;
+        internal int FairPrice = 10000;
+        internal ValuationEstimate? Valuation { get; private set; }
+        internal int QuoteNumber;
+        internal double QuoteVelocity;
+        internal int Shares;
+        internal long Cost;
+        internal readonly List<PriceBar> History = new List<PriceBar>(MarketBook.HistoryLimit);
+
+        internal void ResetTradingSession()
+        {
+            Array.Clear(Business, 0, Business.Length);
+            BusinessProducts.Clear();
+            Status = ListingStatus.AwaitingSnapshot;
+            missingProfitSamples = 0;
+            Valuation = null;
+        }
+
+        internal void Halt()
+        {
+            Status = ListingStatus.Halted;
+            missingProfitSamples = 0;
+            QuoteVelocity = 0;
+            Valuation = null;
+        }
+
+        internal void ApplyValuation(ValuationEstimate? estimate)
+        {
+            Valuation = estimate;
+            if (!estimate.HasValue)
+            {
+                // 盘中暂缺数据时继续使用最近一次有效估值。
+                if (Active)
+                    return;
+
+                missingProfitSamples = Math.Min(missingProfitSamples + 1, ProfitSampleAttempts);
+                Status = missingProfitSamples < ProfitSampleAttempts ? ListingStatus.WarmingUp : ListingStatus.ProfitUnavailable;
+                return;
+            }
+
+            FairPrice = estimate.Value.FairPrice;
+            if (History.Count == 0)
+                MarkPrice(FairPrice);
+            else if (!Active && missingProfitSamples > 0)
+                OpenAtFairPrice();
+
+            missingProfitSamples = 0;
+            Status = ListingStatus.Trading;
+        }
+
+        private void OpenAtFairPrice()
+        {
+            // 有过预热等待的旧股票按有效估值重开，保留原 K 线。
+            int partialQuotes = QuoteNumber % MarketBook.QuotesPerBar;
+            if (partialQuotes != 0)
+                QuoteNumber += MarketBook.QuotesPerBar - partialQuotes;
+            AppendBar(new PriceBar(FairPrice, FairPrice));
+            Price = FairPrice;
+            QuoteVelocity = 0;
+            QuoteNumber++;
+        }
+
+        internal void MarkPrice(int price)
+        {
+            if (History.Count == 0 || QuoteNumber % MarketBook.QuotesPerBar == 0)
+            {
+                AppendBar(new PriceBar(History.Count == 0 ? price : Price, price));
+            }
+            else
+            {
+                int last = History.Count - 1;
+                PriceBar bar = History[last];
+                bar.Record(price);
+                History[last] = bar;
+            }
+            Price = price;
+            QuoteNumber++;
+        }
+
+        private void AppendBar(PriceBar bar)
+        {
+            if (History.Count == MarketBook.HistoryLimit)
+                History.RemoveAt(0);
+            History.Add(bar);
+        }
+    }
+
+    internal sealed class MarketBook
+    {
+        internal const int ListingLimit = 60;
+        internal const int HistoryLimit = 48;
+        internal const int QuotesPerBar = 4;
+        internal const int MinPrice = 500;
+        internal const int MaxPrice = 100000;
+        internal const int OrderLimit = 10000;
+        internal const int PositionLimit = 1000000;
+        internal const int CommissionBasisPoints = 15;
+        private const int BasisPointScale = 10_000;
+        internal const int DefaultSandboxPool = 100_000;
+        internal const int MaxSandboxPool = 10_000_000;
+        internal const long CashLimit = 200_000_000_000L;
+        private const long LegacyPrincipal = 10_000_000;
+        internal const int AliasLimit = 24;
+        private const int FormatVersion = 8;
+
+        internal readonly List<Listing> Listings = new List<Listing>(ListingLimit);
+        internal long Cash { get; private set; }
+        internal bool FundsInitialized { get; private set; }
+        private long protectedPrincipal;
+
+        internal void InitializeFunds(bool unlimited, int sandboxPool)
+        {
+            if (FundsInitialized) return;
+            FundsInitialized = true;
+            Cash = protectedPrincipal = unlimited
+                ? 100L * Math.Min(MaxSandboxPool, Math.Max(0, sandboxPool))
+                : 0;
+        }
+
+        internal long WithdrawableCash
+        {
+            get
+            {
+                // 只按持仓成本抵扣受保护本金，浮盈必须卖出后才能提现。
+                long cashReserve = protectedPrincipal;
+                foreach (Listing listing in Listings)
+                {
+                    if (cashReserve == 0) break;
+                    cashReserve = Math.Max(0, cashReserve - listing.Cost);
+                }
+                return Math.Max(0, Cash - cashReserve);
+            }
+        }
+
+        internal void Reset()
+        {
+            Cash = protectedPrincipal = 0;
+            FundsInitialized = false;
+            Listings.Clear();
+        }
+
+        internal string PlanTransfer(int amount, bool deposit, int cityCash, int cityLimit, out int nextCityCash, out long nextCash)
+        {
+            nextCityCash = cityCash;
+            nextCash = Cash;
+            if (amount <= 0 || amount > cityLimit) return "请输入有效的整数划转金额。";
+            long cents = 100L * amount;
+            if (deposit)
+            {
+                if (cityCash < amount) return "市财政余额不足。";
+                if (Cash > CashLimit - cents) return "划入金额会超过投资账户现金上限。";
+                nextCityCash -= amount;
+                nextCash += cents;
+            }
+            else
+            {
+                if (cents > WithdrawableCash) return "投资账户可划回余额不足。";
+                if ((long)cityCash + amount > cityLimit) return "划回金额会超过市财政余额上限。";
+                nextCityCash += amount;
+                nextCash -= cents;
+            }
+            return null;
+        }
+
+        internal void CommitTransfer(long cash) => Cash = cash;
+
+        internal static decimal MonthlyDividendRate(Listing listing) =>
+            listing.Active && listing.ReportingLocations > 0 && listing.Profit > 0 && listing.Income > 0
+                ? .0005m + .0020m * Math.Min(listing.Profit / (decimal)listing.Income / .40m, 1m) : 0m;
+
+        internal DividendSettlement PayMonthlyDividends(int month)
+        {
+            long room = Math.Max(0, CashLimit - Cash);
+            long paid = 0;
+            int paidStocks = 0;
+            int eligibleStocks = 0;
+            bool cashLimited = false;
+            foreach (Listing listing in Listings)
+            {
+                if (listing.Shares <= 0) continue;
+                decimal rate = MonthlyDividendRate(listing);
+                if (rate <= 0) continue;
+                eligibleStocks++;
+                long payout = (long)Math.Round((long)listing.Shares * listing.Price * rate, MidpointRounding.AwayFromZero);
+                long actual = Math.Min(payout, room - paid);
+                if (actual < payout) cashLimited = true;
+                if (actual <= 0) continue;
+                paid += actual;
+                paidStocks++;
+            }
+            Cash += paid;
+            return new DividendSettlement(month, paidStocks, eligibleStocks, paid, cashLimited);
+        }
+
+        internal void AssignTicker(Listing listing)
+        {
+            if (listing.Ticker != 0) return;
+            // 号段取首次分配时的主营，之后保留原代码。
+            int ticker = ((int)listing.Sector + 1) * 1000 + 1;
+            while (Listings.Exists(item => item.Ticker == ticker))
+                ticker++;
+            listing.Ticker = ticker;
+        }
+
+        internal bool TrySetAlias(string id, string value)
+        {
+            if (value == null || value.Length > AliasLimit) return false;
+            Listing listing = Listings.Find(item => item.Id == id);
+            if (listing == null) return false;
+            foreach (char character in value)
+            {
+                if (char.IsControl(character)) return false;
+            }
+            listing.Alias = value.Trim();
+            return true;
+        }
+
+        internal string Trade(string id, int quantity, int quotedPrice, bool buy)
+        {
+            Listing listing = Listings.Find(item => item.Id == id);
+            if (listing == null || !listing.Active)
+                return listing?.Status switch
+                {
+                    ListingStatus.AwaitingSnapshot => "等待读取企业数据，暂不可交易。",
+                    ListingStatus.WarmingUp => "利润样本预热中，暂不可交易。",
+                    ListingStatus.ProfitUnavailable => "暂无有效利润样本，暂不可交易。",
+                    _ => "这只股票当前暂停交易。"
+                };
+            if (listing.Price != quotedPrice)
+                return "报价已更新，请核对价格后重新下单。";
+            if (quantity < 1 || quantity > OrderLimit)
+                return "请输入 1 至 10,000 股。";
+
+            long value = (long)quantity * listing.Price;
+            long commission = CommissionFor(value);
+            if (buy)
+            {
+                long debit = value + commission;
+                if (debit > Cash || listing.Shares > PositionLimit - quantity)
+                    return debit > Cash ? "含佣金后的可用资金不足。" : "超过单只股票的持仓上限。";
+                Cash -= debit;
+                listing.Shares += quantity;
+                listing.Cost += debit;
+            }
+            else
+            {
+                if (quantity > listing.Shares)
+                    return "可卖出的股数不足。";
+                long proceeds = value - commission;
+                if (Cash > CashLimit - proceeds)
+                    return "超过账户余额上限。";
+
+                // 按平均成本扣除卖出部分，清仓时同时清掉舍入余数。
+                listing.Cost = quantity == listing.Shares ? 0 : listing.Cost - listing.Cost * quantity / listing.Shares;
+                listing.Shares -= quantity;
+                Cash += proceeds;
+                TrimProtectedPrincipal();
+            }
+
+            return $"{(buy ? "已买入" : "已卖出")} {listing.DisplayName} {quantity:N0} 股 · 佣金 ₡{commission / 100m:N2}";
+        }
+
+        // 以整比分金额计算，每次成交独立四舍五入到分。
+        internal static long CommissionFor(long value) =>
+            (value * CommissionBasisPoints + BasisPointScale / 2) / BasisPointScale;
+
+        private void TrimProtectedPrincipal()
+        {
+            if (Cash >= protectedPrincipal) return;
+            // 已损失的赠送本金不再锁定以后从市财政拨入的资金。
+            long gap = protectedPrincipal - Cash;
+            foreach (Listing listing in Listings)
+            {
+                gap -= listing.Cost;
+                if (gap <= 0) return;
+            }
+            protectedPrincipal -= gap;
+        }
+
+        internal void Write<TWriter>(TWriter writer) where TWriter : IWriter
+        {
+            writer.Write(FormatVersion);
+            writer.Write(Cash);
+            writer.Write(protectedPrincipal);
+            writer.Write(Listings.Count);
+            foreach (Listing listing in Listings)
+            {
+                writer.Write(listing.Id);
+                writer.Write(listing.Name);
+                writer.Write((int)listing.Sector);
+                writer.Write(listing.Price);
+                writer.Write(listing.Shares);
+                writer.Write(listing.Cost);
+                writer.Write(listing.History.Count);
+                writer.Write(listing.FairPrice);
+                writer.Write(listing.QuoteNumber);
+                writer.Write(listing.Locations);
+                writer.Write(listing.Workers);
+                writer.Write(listing.QuoteVelocity);
+                writer.Write(listing.Product);
+                AssignTicker(listing);
+                writer.Write(listing.Ticker);
+                writer.Write(listing.Alias);
+                foreach (PriceBar bar in listing.History)
+                {
+                    writer.Write(bar.Open);
+                    writer.Write(bar.High);
+                    writer.Write(bar.Low);
+                    writer.Write(bar.Close);
+                }
+            }
+        }
+
+        internal void Read<TReader>(TReader reader) where TReader : IReader
+        {
+            Reset();
+            reader.Read(out int version);
+            if (version < 1 || version > FormatVersion)
+                throw new InvalidOperationException($"不支持的股市存档版本 {version}。");
+
+            reader.Read(out long cash);
+            if (version >= 7)
+                reader.Read(out protectedPrincipal);
+            else
+                protectedPrincipal = LegacyPrincipal;
+            reader.Read(out int count);
+            if (cash < 0 || protectedPrincipal < 0 || protectedPrincipal > 100L * MaxSandboxPool || count < 0 || count > ListingLimit)
+                throw new InvalidOperationException("股市存档中的账户数据无效。");
+
+            Cash = cash;
+            long maxCostPerShare = MaxPrice + (version >= 8 ? CommissionFor(MaxPrice) : 0);
+            for (int index = 0; index < count; index++)
+            {
+                reader.Read(out string id);
+                reader.Read(out string name);
+                reader.Read(out int sector);
+                reader.Read(out int price);
+                reader.Read(out int shares);
+                reader.Read(out long cost);
+                reader.Read(out int historyCount);
+                if (string.IsNullOrEmpty(id) || Listings.Exists(item => item.Id == id) ||
+                    sector < (int)Sector.Manufacturing || sector > (int)Sector.Fishing || !ValidPrice(price) ||
+                    shares < 0 || shares > PositionLimit || cost < 0 || cost > shares * maxCostPerShare ||
+                    historyCount < 0 || historyCount > HistoryLimit)
+                    throw new InvalidOperationException("股市存档中的股票数据无效。");
+
+                var listing = new Listing { Id = id, Name = name, Sector = (Sector)sector, Price = price, Shares = shares, Cost = cost };
+                if (version == 1)
+                {
+                    // 旧存档只有收盘点，保留原价并以相邻报价作为蜡烛的开收盘。
+                    listing.FairPrice = price;
+                    listing.QuoteNumber = historyCount * QuotesPerBar;
+                }
+                else
+                {
+                    reader.Read(out listing.FairPrice);
+                    reader.Read(out listing.QuoteNumber);
+                    if (!ValidPrice(listing.FairPrice) || listing.QuoteNumber < historyCount)
+                        throw new InvalidOperationException("股市存档中的报价计数无效。");
+
+                    if (version >= 3)
+                    {
+                        // 保存最近一次企业规模，重载后可延续环比计算。
+                        reader.Read(out listing.Locations);
+                        reader.Read(out listing.Workers);
+                        if (listing.Locations < 0 || listing.Workers < 0)
+                            throw new InvalidOperationException("股市存档中的企业规模无效。");
+                    }
+
+                    if (version >= 4)
+                    {
+                        reader.Read(out listing.QuoteVelocity);
+                        if (double.IsNaN(listing.QuoteVelocity) || Math.Abs(listing.QuoteVelocity) > QuotePricing.MaxMove)
+                            throw new InvalidOperationException("股市存档中的报价速度无效。");
+                    }
+                    if (version >= 5)
+                    {
+                        reader.Read(out string product);
+                        if (product == null || product.Length > 64)
+                            throw new InvalidOperationException("股市存档中的产品分类无效。");
+                        listing.Product = product;
+                    }
+                    if (version >= 6)
+                    {
+                        reader.Read(out listing.Ticker);
+                        reader.Read(out listing.Alias);
+                        if (listing.Ticker < 1001 || listing.Ticker > 5099 || listing.Ticker % 1000 < 1 || listing.Ticker % 1000 > 99 ||
+                            Listings.Exists(item => item.Ticker == listing.Ticker) || listing.Alias == null || listing.Alias.Length > AliasLimit)
+                            throw new InvalidOperationException("股市存档中的股票代码或别名无效。");
+                    }
+                }
+
+                for (int point = 0; point < historyCount; point++)
+                {
+                    PriceBar bar;
+                    if (version == 1)
+                    {
+                        reader.Read(out int close);
+                        bar = new PriceBar(point == 0 ? close : listing.History[point - 1].Close, close);
+                    }
+                    else
+                    {
+                        reader.Read(out int open);
+                        reader.Read(out int high);
+                        reader.Read(out int low);
+                        reader.Read(out int close);
+                        bar = new PriceBar { Open = open, High = high, Low = low, Close = close };
+                    }
+
+                    if (!ValidPrice(bar.Low) || !ValidPrice(bar.High) || bar.Low > Math.Min(bar.Open, bar.Close) ||
+                        bar.High < Math.Max(bar.Open, bar.Close))
+                        throw new InvalidOperationException("股市存档中的历史价格无效。");
+                    listing.History.Add(bar);
+                }
+                AssignTicker(listing);
+                Listings.Add(listing);
+            }
+            FundsInitialized = true;
+            TrimProtectedPrincipal();
+        }
+
+        private static bool ValidPrice(int price) => price >= MinPrice && price <= MaxPrice;
+    }
+}
