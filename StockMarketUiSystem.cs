@@ -49,7 +49,7 @@ namespace CityStockMarket
         private ReliefRecipient reliefRecipient;
         private bool reliefOpen;
         private uint reliefSession;
-        private (string Exchange, string Index, int View) lastPresentation;
+        private (string Exchange, string Index, int View, string Locale) lastPresentation;
         private (int Capacity, IpoThreshold Threshold, SelectionMode Mode) lastAdmission;
         private (int GlobalCap, int PerSeat, int CooldownHours, int MaxSlots) lastReliefSettings;
         private int lastReliefRequest;
@@ -95,7 +95,7 @@ namespace CityStockMarket
             AddBinding(reliefOffer = BindJson("reliefOffer", ReadReliefOffer));
             AddBinding(presentation = BindJson("presentation", () => new
             {
-                exchange = Mod.ExchangeTitleSuffix, index = Mod.IndexTitleSuffix, view = Mod.DefaultMarketView
+                exchange = Mod.ExchangeTitleSuffix, index = Mod.IndexTitleSuffix, view = Mod.DefaultMarketView, locale = MarketText.Locale
             }));
             AddBinding(redUp = new ValueBinding<bool>(Group, "redUp", Mod.RedUp));
             AddBinding(showNewsTicker = new ValueBinding<bool>(Group, "showNewsTicker", Mod.ShowNewsTicker));
@@ -166,11 +166,22 @@ namespace CityStockMarket
         {
             redUp.Update(Mod.RedUp);
             showNewsTicker.Update(Mod.ShowNewsTicker);
-            var titles = (Mod.ExchangeTitleSuffix, Mod.IndexTitleSuffix, Mod.DefaultMarketView);
+            string locale = MarketText.Locale;
+            bool languageChanged = lastPresentation.Locale != null && lastPresentation.Locale != locale;
+            var titles = (Mod.ExchangeTitleSuffix, Mod.IndexTitleSuffix, Mod.DefaultMarketView, locale);
             if (lastPresentation != titles)
             {
                 lastPresentation = titles;
                 presentation.Update();
+            }
+            if (languageChanged)
+            {
+                market.News.ClearHeadlineText();
+                news.Update();
+                snapshot.Update();
+                overview.Update();
+                if (reliefId.Length != 0) reliefOffer.Update();
+                if (indexRange != 0) indexChart.Update();
             }
             if (ResetReliefSession())
             {
@@ -376,7 +387,7 @@ namespace CityStockMarket
             lastReliefRequest = request;
             string receipt = reliefSession == market.ReliefSession && reliefOpen && id == reliefId
                 ? market.PayCashRelief(id, reliefRecipient, amount, fromTreasury)
-                : "请重新打开该品牌的定向投资面板。";
+                : MarketText.Get("请重新打开该品牌的定向投资面板。", "Please reopen funding for this brand.");
             snapshot.Update();
             reliefOffer.Update();
             news.Update();

@@ -190,9 +190,9 @@ namespace CityStockMarket
         {
             EnsureFundsInitialized();
             if (!TryReadCityMoney(out PlayerMoney cityMoney))
-                return "正在读取市财政。";
+                return MarketText.Get("正在读取市财政。", "Reading city treasury…");
             if (cityMoney.m_Unlimited)
-                return "无限金钱档使用独立投资池。";
+                return MarketText.Get("无限金钱档使用独立投资池。", "Unlimited-money saves use a separate investment pool.");
 
             int cityCash = cityMoney.money;
             string error = Book.PlanTransfer(amount, deposit, cityCash, PlayerMoney.kMaxMoney, out int nextCityCash, out long nextCash);
@@ -203,7 +203,7 @@ namespace CityStockMarket
             EntityManager.SetComponentData(citySystem.City, cityMoney);
             Book.CommitTransfer(nextCash);
             Revision++;
-            return deposit ? $"已从市财政划入 ₡{amount:N0}。" : $"已向市财政划回 ₡{amount:N0}。";
+            return deposit ? MarketText.Get($"已从市财政划入 ₡{amount:N0}。", $"Transferred ₡{amount:N0} from the city treasury.") : MarketText.Get($"已向市财政划回 ₡{amount:N0}。", $"Returned ₡{amount:N0} to the city treasury.");
         }
 
         protected override void OnDestroy()
@@ -388,7 +388,7 @@ namespace CityStockMarket
                 {
                     int year = closedMonth / MarketHistory.MonthScale;
                     int period = closedMonth % MarketHistory.MonthScale;
-                    News.PublishEvent("dividend", null, $"分红到账　{year}年{period}月 {dividend.PaidStocks:N0} 只持仓合计派息 ₡{dividend.PaidCents / 100m:N2}，已入投资账户", 100, true);
+                    News.PublishEvent("dividend", null, MarketText.Get($"分红到账　{year}年{period}月 {dividend.PaidStocks:N0} 只持仓合计派息 ₡{dividend.PaidCents / 100m:N2}，已入投资账户", $"Dividends credited · {year}/{period}: {dividend.PaidStocks:N0} holdings paid ₡{dividend.PaidCents / 100m:N2} into the investment account."), 100, true);
                 }
             }
             CollectMarketMilestones(previousListingCount);
@@ -423,18 +423,18 @@ namespace CityStockMarket
                     if (listing.Workers > newest.Workers || (listing.Workers == newest.Workers && string.CompareOrdinal(listing.Id, newest.Id) < 0))
                         newest = listing;
                 }
-                News.PublishEvent("ipo", newest.Id, $"新股上市　{newest.DisplayName} 达到上市规模，正式登陆交易所（代码 {newest.Ticker}）", 90, true);
+                News.PublishEvent("ipo", newest.Id, MarketText.Get($"新股上市　{newest.DisplayName} 达到上市规模，正式登陆交易所（代码 {newest.Ticker}）", $"New listing · {newest.DisplayName} qualified and joined the exchange (ticker {newest.Ticker})."), 90, true);
             }
             if (History.CurrentValid)
             {
                 int current = History.Recent[History.Recent.Count - 1].Value;
                 int threshold = milestones.ObserveIndex(current);
                 if (threshold > 0)
-                    News.PublishEvent("index", null, $"综指里程碑　城市综指突破 {threshold:N0} 点大关（最新 {current / 100m:N2}）", 94, true);
+                    News.PublishEvent("index", null, MarketText.Get($"综指里程碑　城市综指突破 {threshold:N0} 点大关（最新 {current / 100m:N2}）", $"Index milestone · The city index passed {threshold:N0} points (latest: {current / 100m:N2})."), 94, true);
             }
             int stage = MarketStage;
             if ((!History.HasBaseline || History.CurrentValid) && milestones.ObserveStage(stage))
-                News.PublishEvent("stage", null, $"市场升级　本地交易所迈入「{(stage == 2 ? "成熟金融中心" : "成长市场")}」阶段", 92, true);
+                News.PublishEvent("stage", null, MarketText.Get($"市场升级　本地交易所迈入「{(stage == 2 ? "成熟金融中心" : "成长市场")}」阶段", $"Market upgrade · The city is now a {(stage == 2 ? "mature financial center" : "growing market")}."), 92, true);
         }
 
         private int GetSampleMonth(uint frame)

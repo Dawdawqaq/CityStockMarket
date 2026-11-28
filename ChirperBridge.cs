@@ -44,7 +44,7 @@ namespace CityStockMarket
         {
             try
             {
-                post.Invoke(null, new[] { headline.Text, businessNews, Entity.Null, "城市财经" });
+                post.Invoke(null, new[] { headline.Text, businessNews, Entity.Null, MarketText.Get("城市财经", "City Finance") });
             }
             catch (Exception exception)
             {

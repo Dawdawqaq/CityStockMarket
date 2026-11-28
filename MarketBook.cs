@@ -242,19 +242,19 @@ namespace CityStockMarket
         {
             nextCityCash = cityCash;
             nextCash = Cash;
-            if (amount <= 0 || amount > cityLimit) return "请输入有效的整数划转金额。";
+            if (amount <= 0 || amount > cityLimit) return MarketText.Get("请输入有效的整数划转金额。", "Enter a valid whole transfer amount.");
             long cents = 100L * amount;
             if (deposit)
             {
-                if (cityCash < amount) return "市财政余额不足。";
-                if (Cash > CashLimit - cents) return "划入金额会超过投资账户现金上限。";
+                if (cityCash < amount) return MarketText.Get("市财政余额不足。", "Insufficient city treasury funds.");
+                if (Cash > CashLimit - cents) return MarketText.Get("划入金额会超过投资账户现金上限。", "Transfer would exceed the investment account cash cap.");
                 nextCityCash -= amount;
                 nextCash += cents;
             }
             else
             {
-                if (cents > WithdrawableCash) return "投资账户可划回余额不足。";
-                if ((long)cityCash + amount > cityLimit) return "划回金额会超过市财政余额上限。";
+                if (cents > WithdrawableCash) return MarketText.Get("投资账户可划回余额不足。", "Insufficient returnable investment cash.");
+                if ((long)cityCash + amount > cityLimit) return MarketText.Get("划回金额会超过市财政余额上限。", "Transfer would exceed the city treasury cash cap.");
                 nextCityCash += amount;
                 nextCash -= cents;
             }
@@ -320,15 +320,15 @@ namespace CityStockMarket
             if (listing == null || !listing.Active)
                 return listing?.Status switch
                 {
-                    ListingStatus.AwaitingSnapshot => "等待读取企业数据，暂不可交易。",
-                    ListingStatus.WarmingUp => "利润样本预热中，暂不可交易。",
-                    ListingStatus.ProfitUnavailable => "暂无有效利润样本，暂不可交易。",
-                    _ => "这只股票当前暂停交易。"
+                    ListingStatus.AwaitingSnapshot => MarketText.Get("等待读取企业数据，暂不可交易。", "Waiting for business data. Trading is unavailable."),
+                    ListingStatus.WarmingUp => MarketText.Get("利润样本预热中，暂不可交易。", "Profit data is warming up. Trading is unavailable."),
+                    ListingStatus.ProfitUnavailable => MarketText.Get("暂无有效利润样本，暂不可交易。", "No valid profit data. Trading is unavailable."),
+                    _ => MarketText.Get("这只股票当前暂停交易。", "This stock is halted.")
                 };
             if (listing.Price != quotedPrice)
-                return "报价已更新，请核对价格后重新下单。";
+                return MarketText.Get("报价已更新，请核对价格后重新下单。", "The quote changed. Review the new price and try again.");
             if (quantity < 1 || quantity > OrderLimit)
-                return "请输入 1 至 10,000 股。";
+                return MarketText.Get("请输入 1 至 10,000 股。", "Enter 1 to 10,000 shares.");
 
             long value = (long)quantity * listing.Price;
             long commission = CommissionFor(value);
@@ -336,7 +336,7 @@ namespace CityStockMarket
             {
                 long debit = value + commission;
                 if (debit > Cash || listing.Shares > PositionLimit - quantity)
-                    return debit > Cash ? "含佣金后的可用资金不足。" : "超过单只股票的持仓上限。";
+                    return debit > Cash ? MarketText.Get("含佣金后的可用资金不足。", "Insufficient cash after fees.") : MarketText.Get("超过单只股票的持仓上限。", "Position limit reached for this stock.");
                 Cash -= debit;
                 listing.Shares += quantity;
                 listing.Cost += debit;
@@ -344,10 +344,10 @@ namespace CityStockMarket
             else
             {
                 if (quantity > listing.Shares)
-                    return "可卖出的股数不足。";
+                    return MarketText.Get("可卖出的股数不足。", "You do not have enough shares to sell.");
                 long proceeds = value - commission;
                 if (Cash > CashLimit - proceeds)
-                    return "超过账户余额上限。";
+                    return MarketText.Get("超过账户余额上限。", "The transaction would exceed the account cash cap.");
 
                 // 按平均成本扣除卖出部分，清仓时同时清掉舍入余数。
                 listing.Cost = quantity == listing.Shares ? 0 : listing.Cost - listing.Cost * quantity / listing.Shares;
@@ -356,7 +356,7 @@ namespace CityStockMarket
                 TrimProtectedPrincipal();
             }
 
-            return $"{(buy ? "已买入" : "已卖出")} {listing.DisplayName} {quantity:N0} 股 · 佣金 ₡{commission / 100m:N2}";
+            return MarketText.Get($"{(buy ? "已买入" : "已卖出")} {listing.DisplayName} {quantity:N0} 股 · 佣金 ₡{commission / 100m:N2}", $"{(buy ? "Bought" : "Sold")} {quantity:N0} shares of {listing.DisplayName} · Fee ₡{commission / 100m:N2}");
         }
 
         // 以整比分金额计算，每次成交独立四舍五入到分。

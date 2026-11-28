@@ -1,3 +1,4 @@
+import { MarketText, useMarketText } from "./i18n";
 import React, { memo, useEffect, useMemo, useState } from "react";
 import { trigger } from "cs2/api";
 import { useLocalization } from "cs2/l10n";
@@ -43,7 +44,7 @@ function ringPath(inner: number, outer: number, start: number, end: number) {
         ` L ${point(inner, end)} A ${inner} ${inner} 0 0 0 ${point(inner, mid)} A ${inner} ${inner} 0 0 0 ${point(inner, start)} Z`;
 }
 
-function makeArcs(products: BusinessProduct[], main: number, sectors: SectorLabel[], translate: ReturnType<typeof useLocalization>["translate"]) {
+function makeArcs(t: MarketText, products: BusinessProduct[], main: number, sectors: SectorLabel[], translate: ReturnType<typeof useLocalization>["translate"]) {
     const workers = products.reduce((sum, item) => sum + item.workers, 0);
     const byLocations = workers === 0;
     const weight = (item: BusinessProduct) => byLocations ? item.locations : item.workers;
@@ -65,7 +66,7 @@ function makeArcs(products: BusinessProduct[], main: number, sectors: SectorLabe
         for (const [index, item] of rows.entries()) {
             const from = cursor;
             cursor += weight(item) / total;
-            const label = item.product ? translate(`Resources.TITLE[${item.product}]`, item.product) : "未分类";
+            const label = item.product ? translate(`Resources.TITLE[${item.product}]`, item.product) : t("未分类", "Uncategorized");
             outer.push({ key: `${sector}/${item.product}`, label: `${name} · ${label}`, workers: item.workers,
                 locations: item.locations, start: from, end: cursor, color, opacity: shades[index % shades.length] });
             sectorWorkers += item.workers;
@@ -80,6 +81,7 @@ function makeArcs(products: BusinessProduct[], main: number, sectors: SectorLabe
 const allocation = (arc: Arc) => Number(((arc.end - arc.start) * 100).toFixed(1)) + "%";
 
 export const BusinessChart = memo(function BusinessChart({ listingId, main, sectors }: { listingId: string; main: number; sectors: SectorLabel[] }) {
+    const t = useMarketText();
     const detail = useJsonValue(businessDetail);
     const { translate } = useLocalization();
     const [hovered, setHovered] = useState<string | null>(null);
@@ -90,9 +92,9 @@ export const BusinessChart = memo(function BusinessChart({ listingId, main, sect
         return () => trigger("cityStockMarket", "selectBusiness", "");
     }, [listingId]);
 
-    const arcs = useMemo(() => detail.id === listingId ? makeArcs(detail.products, main, sectors, translate) : null,
-        [detail, listingId, main, sectors, translate]);
-    if (!arcs?.total) return <div className="csm-business-chart csm-business-empty">{arcs ? "暂无本地业务样本。" : "读取业务构成…"}</div>;
+    const arcs = useMemo(() => detail.id === listingId ? makeArcs(t, detail.products, main, sectors, translate) : null,
+        [detail, listingId, main, sectors, translate, t]);
+    if (!arcs?.total) return <div className="csm-business-chart csm-business-empty">{arcs ? t("暂无本地业务样本。", "No local business data.") : t("读取业务构成…", "Loading business mix…")}</div>;
 
     const { inner, outer, byLocations, total } = arcs;
     const activeKey = hovered ?? focused;
@@ -104,17 +106,17 @@ export const BusinessChart = memo(function BusinessChart({ listingId, main, sect
     );
 
     return (
-        <section className="csm-business-chart" aria-label="细分业务构成">
+        <section className="csm-business-chart" aria-label={t("细分业务构成", "Detailed business mix")}>
             <div className="csm-business-panel">
                 <div className="csm-business-rings">
                     <svg viewBox={`0 0 ${viewport} ${viewport}`} aria-hidden="true" onMouseLeave={() => setHovered(null)}>
                         {draw(inner, 32, 49)}{draw(outer, 52, 76)}
                     </svg>
-                    <div className="csm-business-ring-center"><small>{byLocations ? "营业点" : "在岗人数"}</small><strong>{total}</strong></div>
+                    <div className="csm-business-ring-center"><small>{byLocations ? t("营业点", "Locations") : t("在岗人数", "Staff")}</small><strong>{total}</strong></div>
                 </div>
-                <div className="csm-business-legend" aria-label="细分业务图例" onMouseLeave={() => setHovered(null)}>
+                <div className="csm-business-legend" aria-label={t("细分业务图例", "Business breakdown legend")} onMouseLeave={() => setHovered(null)}>
                     {outer.map(item => <button key={item.key} type="button" className="csm-business-legend-item"
-                        title={item.label} aria-label={`${item.label}，在岗 ${item.workers}，营业点 ${item.locations}，占比 ${allocation(item)}`}
+                        title={item.label} aria-label={t("{0}，在岗 {1}，营业点 {2}，占比 {3}", "{0}, staff {1}, locations {2}, share {3}", item.label, item.workers, item.locations, allocation(item))}
                         data-active={item.key === activeKey} onMouseEnter={() => setHovered(item.key)} onFocus={() => setFocused(item.key)}
                         onBlur={() => setFocused(null)} onClick={() => setFocused(item.key)}>
                         <i className="csm-dot" style={{ backgroundColor: item.color, opacity: item.opacity }} />
@@ -123,8 +125,8 @@ export const BusinessChart = memo(function BusinessChart({ listingId, main, sect
                 </div>
             </div>
             <div className="csm-business-inspect" role="status">
-                {active ? `${active.label} · 在岗 ${active.workers} · 营业点 ${active.locations} · 占比 ${allocation(active)}`
-                    : `内环 大类 · 外环 细分 · 按${byLocations ? "营业点" : "在岗人数"}计算`}
+                {active ? t("{0} · 在岗 {1} · 营业点 {2} · 占比 {3}", "{0} · Staff {1} · Locations {2} · Share {3}", active.label, active.workers, active.locations, allocation(active))
+                    : t("内环 大类 · 外环 细分 · 按{0}计算", "Inner ring: sectors · Outer ring: products · By {0}", byLocations ? t("营业点", "Locations") : t("在岗人数", "Staff"))}
             </div>
         </section>
     );

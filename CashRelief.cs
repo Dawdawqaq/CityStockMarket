@@ -24,9 +24,9 @@ namespace CityStockMarket
                 if (entry.Ticker != ticker) continue;
                 ulong remaining = entry.Duration - unchecked(frame - entry.Frame);
                 remainingHours = (int)((remaining * 24 + TicksPerDay - 1) / TicksPerDay);
-                return $"该品牌仍在冷却中，剩余 {remainingHours} 游戏小时。";
+                return MarketText.Get($"该品牌仍在冷却中，剩余 {remainingHours} 游戏小时。", $"The brand is on cooldown for {remainingHours} more game hours.");
             }
-            return used >= slots ? $"{slots} 个定向投资名额均在冷却中。" : string.Empty;
+            return used >= slots ? MarketText.Get($"{slots} 个定向投资名额均在冷却中。", $"All {slots} funding slots are on cooldown.") : string.Empty;
         }
 
         internal void Record(int ticker, uint frame, int hours) => paid.Add((ticker, frame, (uint)((long)hours * TicksPerDay / 24)));

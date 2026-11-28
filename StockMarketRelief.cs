@@ -40,7 +40,7 @@ namespace CityStockMarket
         {
             internal ReliefRecipient Recipient;
             internal string Target;
-            internal string Source;
+            internal bool FromTreasury;
             internal int Amount, Before, After, Workers, Capacity, Month, ObservedSamples;
             internal bool TurnaroundReported;
             internal uint Frame;
@@ -101,7 +101,7 @@ namespace CityStockMarket
             {
                 if (!CanPayAt(recipient.Property) || !CanPayCompany(recipient) ||
                     !TryReadCompanyCash(recipient.Company, true, out _, out _, out int cash))
-                    reason = "没有仍在运营且有有效亏损样本的营业点。";
+                    reason = MarketText.Get("没有仍在运营且有有效亏损样本的营业点。", "No operating location has a valid loss sample.");
                 else
                 {
                     target = names.GetRenderedLabelName(recipient.Property);
@@ -111,7 +111,7 @@ namespace CityStockMarket
                     companyRoom = CashRelief.CashHeadroom(cash);
                     treasuryBalance = Math.Max(0, cityMoney.money);
                     investmentBalance = Book.WithdrawableCash / 100L;
-                    if (companyRoom == 0) reason = "该营业点的现金已达游戏上限。";
+                    if (companyRoom == 0) reason = MarketText.Get("该营业点的现金已达游戏上限。", "The location has reached the game’s cash cap.");
                 }
             }
             return new
@@ -135,24 +135,24 @@ namespace CityStockMarket
             string problem = GetReliefProblem(id, slots, out Listing listing, out PlayerMoney cityMoney, out _, out _);
             if (problem.Length != 0) return problem;
             int limit = Mod.DirectedInvestmentGlobalCap;
-            if (requested <= 0 || requested > limit) return $"请输入 1 至 {limit:N0} 的整元金额。";
+            if (requested <= 0 || requested > limit) return MarketText.Get($"请输入 1 至 {limit:N0} 的整元金额。", $"Enter a whole amount between 1 and {limit:N0}.");
             if (!CanPayAt(recipient.Property) || !CanPayCompany(recipient) ||
                 !TryReadCompanyCash(recipient.Company, false, out var wallet, out int index, out int companyCash))
-                return "原受助营业点已不符合条件，请关闭定向投资面板后重新查看。";
+                return MarketText.Get("原受助营业点已不符合条件，请关闭定向投资面板后重新查看。", "The selected recipient is no longer eligible. Close and reopen the funding panel.");
 
             var size = ReadReliefWorkforce(recipient.Company);
             int jobs = CashRelief.EffectiveJobs(size.Capacity, size.Workers);
             int branchLimit = CashRelief.BranchLimit(jobs, Mod.DirectedInvestmentPerSeat, limit);
-            if (requested > branchLimit) return $"该营业点当次额度为 ₡{branchLimit:N0}，请调整金额。";
+            if (requested > branchLimit) return MarketText.Get($"该营业点当次额度为 ₡{branchLimit:N0}，请调整金额。", $"The limit for this location is ₡{branchLimit:N0}. Adjust your amount.");
             long available = fromTreasury ? cityMoney.money : Book.WithdrawableCash / 100L;
             int payment = CashRelief.PlanPayout(requested, branchLimit, companyCash, available);
-            if (payment == 0) return "资金不足或企业现金已达上限，未执行拨款。";
+            if (payment == 0) return MarketText.Get("资金不足或企业现金已达上限，未执行拨款。", "Payment canceled. Available funds are insufficient or the recipient has reached its cash cap.");
 
             uint frame = simulation.frameIndex;
             var receipt = new ReliefReceipt
             {
                 Recipient = recipient, Target = names.GetRenderedLabelName(recipient.Property),
-                Source = fromTreasury ? "市财政" : "投资账户", Amount = payment,
+                FromTreasury = fromTreasury, Amount = payment,
                 Before = companyCash, After = companyCash + payment, Workers = size.Workers, Capacity = size.Capacity,
                 Frame = frame, Month = GetSampleMonth(frame), Baseline = ReadBrandOperations(listing)
             };
@@ -177,18 +177,18 @@ namespace CityStockMarket
             {
                 if (treasuryDebited) EntityManager.SetComponentData(citySystem.City, cityMoney);
                 Mod.Log.Error(exception, "定向投资付款未能完成。");
-                return "未完成拨款，请核对资金和营业点状态。";
+                return MarketText.Get("未完成拨款，请核对资金和营业点状态。", "Payment failed. Check funds and the recipient’s status.");
             }
 
             relief.Record(listing.Ticker, frame, Mod.DirectedInvestmentCooldownHours);
             reliefReceipts[id] = receipt;
             if (Mod.ShowNewsTicker)
                 News.PublishPolicy(id, fromTreasury
-                    ? $"政策快讯　市政府批准动用市财政向 {listing.DisplayName} 定向投资 ₡{payment:N0}"
-                    : $"政策快讯　城市投资账户向 {listing.DisplayName} 定向投资 ₡{payment:N0}");
+                    ? MarketText.Get($"政策快讯　市政府批准动用市财政向 {listing.DisplayName} 定向投资 ₡{payment:N0}", $"City policy · The treasury funded {listing.DisplayName} with ₡{payment:N0}.")
+                    : MarketText.Get($"政策快讯　城市投资账户向 {listing.DisplayName} 定向投资 ₡{payment:N0}", $"City policy · The investment account funded {listing.DisplayName} with ₡{payment:N0}."));
             Revision++;
-            Mod.Log.Info($"定向投资付款 品牌={id} 营业点={recipient.Property.Index} 帧={frame} 金额={payment} 来源={receipt.Source} 企业现金={companyCash}→{receipt.After}。");
-            return $"已向 {listing.DisplayName} 的一处营业点拨付 ₡{payment:N0}。";
+            Mod.Log.Info($"定向投资付款 品牌={id} 营业点={recipient.Property.Index} 帧={frame} 金额={payment} 来源={receipt.FromTreasury} 企业现金={companyCash}→{receipt.After}。");
+            return MarketText.Get($"已向 {listing.DisplayName} 的一处营业点拨付 ₡{payment:N0}。", $"Funded a {listing.DisplayName} location with ₡{payment:N0}.");
         }
 
         private string GetReliefProblem(string id, int slots, out Listing listing, out PlayerMoney money, out int used, out int remainingHours)
@@ -196,10 +196,10 @@ namespace CityStockMarket
             used = 0;
             remainingHours = 0;
             listing = null;
-            if (!TryReadCityMoney(out money)) return "正在读取市财政。";
-            if (money.m_Unlimited) return "定向投资需要普通资金档。";
-            if (Mod.DirectedInvestmentGlobalCap == 0) return "定向投资已在设置中关闭。";
-            if (!listedById.TryGetValue(id, out listing) || !listing.Active) return "仅向仍在经营的上市品牌拨款。";
+            if (!TryReadCityMoney(out money)) return MarketText.Get("正在读取市财政。", "Reading city treasury…");
+            if (money.m_Unlimited) return MarketText.Get("定向投资需要普通资金档。", "Business funding requires a finite-money save.");
+            if (Mod.DirectedInvestmentGlobalCap == 0) return MarketText.Get("定向投资已在设置中关闭。", "Business funding is disabled in settings.");
+            if (!listedById.TryGetValue(id, out listing) || !listing.Active) return MarketText.Get("仅向仍在经营的上市品牌拨款。", "Funding is available to listed brands that are still operating.");
             return relief.Availability(listing.Ticker, simulation.frameIndex, slots, out used, out remainingHours);
         }
 
@@ -252,7 +252,7 @@ namespace CityStockMarket
                     listing.ReportingLocations <= 0 || listing.Profit <= 0) continue;
                 receipt.TurnaroundReported = true;
                 News.PublishEvent("turnaround/" + entry.Key, entry.Key,
-                    $"经营转正　{listing.DisplayName} 最新采样录得正利润 ₡{listing.Profit:N0}（拨款前最近有效品牌利润为负）", 96, true);
+                    MarketText.Get($"经营转正　{listing.DisplayName} 最新采样录得正利润 ₡{listing.Profit:N0}（拨款前最近有效品牌利润为负）", $"Return to profitability · {listing.DisplayName} recorded ₡{listing.Profit:N0} in profit. Its last valid pre-funding sample showed a loss."), 96, true);
             }
         }
 
@@ -264,7 +264,7 @@ namespace CityStockMarket
             var current = listedById.TryGetValue(id, out Listing listing) ? ReadBrandOperations(listing) : default;
             return new
             {
-                target = receipt.Target, source = receipt.Source, amount = receipt.Amount, before = receipt.Before, after = receipt.After,
+                target = receipt.Target, source = receipt.FromTreasury ? MarketText.Get("市财政", "City treasury") : MarketText.Get("投资账户", "Investment account"), amount = receipt.Amount, before = receipt.Before, after = receipt.After,
                 workers = receipt.Workers, capacity = receipt.Capacity, month = receipt.Month, observedSamples = receipt.ObservedSamples,
                 operating, currentCash, turnaround = receipt.TurnaroundReported,
                 baseline = new { locations = receipt.Baseline.Locations, workers = receipt.Baseline.Workers, profit = receipt.Baseline.Profit },
