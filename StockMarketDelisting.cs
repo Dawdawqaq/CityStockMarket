@@ -2,9 +2,9 @@ namespace CityStockMarket
 {
     public sealed partial class StockMarketSystem
     {
-        internal string LiquidateHalted(string id, int shares, int quotedPrice)
+        internal string LiquidateHalted(string id, int shares, int quotedPrice, MarketRules rules)
         {
-            string receipt = Book.LiquidateHalted(id, shares, quotedPrice, MarketBook.DefaultLiquidationRecoveryPercent, out Listing listing);
+            string receipt = Book.LiquidateHalted(id, shares, quotedPrice, rules.RecoveryPercent, rules.CommissionBps, out Listing listing);
             if (listing == null) return receipt;
 
             RemoveListing(listing);
@@ -29,8 +29,8 @@ namespace CityStockMarket
         private void AnnounceDelistingWarning(Listing listing)
         {
             string text = listing.Shares == 0
-                ? MarketText.Get($"退市预警　{listing.DisplayName} 已长期停牌，若未恢复营业将自动退市。",
-                    $"Delisting warning · {listing.DisplayName} has been halted and will be delisted if it does not reopen.")
+                ? MarketText.Get($"退市预警　{listing.DisplayName} 已长期停牌，连续一个游戏日无营业点将自动退市。",
+                    $"Delisting warning · {listing.DisplayName} has been halted and will be delisted after one game day without local operations.")
                 : MarketText.Get($"退市预警　{listing.DisplayName} 已长期停牌。可以继续等待复牌，或手动清算持仓。",
                     $"Delisting warning · {listing.DisplayName} has been halted. You can wait for trading to resume or liquidate your position.");
             News.PublishEvent("halted/" + listing.Id, listing.Id, text, 95, true);

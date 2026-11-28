@@ -104,7 +104,8 @@ namespace CityStockMarket
         internal double QuoteVelocity;
         internal int Shares;
         internal long Cost;
-        internal int HaltedSamples;
+        internal int HaltedSamples { get; private set; }
+        private bool zeroLocationsConfirmed;
         internal bool HasDelistingWarning => Status == ListingStatus.Halted && HaltedSamples >= MarketBook.WarningSamples;
         internal bool ExemptFromActiveSlots => HasDelistingWarning && HaltedSamples >= MarketBook.DelistSamples && Shares > 0;
         internal readonly List<PriceBar> History = new List<PriceBar>(MarketBook.HistoryLimit);
@@ -114,9 +115,15 @@ namespace CityStockMarket
             Array.Clear(Business, 0, Business.Length);
             BusinessProducts.Clear();
             Status = ListingStatus.AwaitingSnapshot;
-            HaltedSamples = 0;
+            ObserveAbsence(false);
             missingProfitSamples = 0;
             Valuation = null;
+        }
+
+        internal void ObserveAbsence(bool confirmed)
+        {
+            HaltedSamples = confirmed && zeroLocationsConfirmed ? Math.Min(HaltedSamples + 1, MarketBook.DelistSamples) : 0;
+            zeroLocationsConfirmed = confirmed;
         }
 
         internal void Halt()
@@ -191,16 +198,15 @@ namespace CityStockMarket
     internal sealed class MarketBook
     {
         internal const int ListingLimit = 60;
-        internal const int WarningSamples = 12;
-        internal const int DelistSamples = 24;
-        internal const int DefaultLiquidationRecoveryPercent = 80;
+        internal const int WarningSamples = 32;
+        internal const int DelistSamples = 64;
         internal const int HistoryLimit = 48;
         internal const int QuotesPerBar = 4;
         internal const int MinPrice = 500;
         internal const int MaxPrice = 100000;
         internal const int OrderLimit = 10000;
         internal const int PositionLimit = 1000000;
-        internal const int CommissionBasisPoints = 15;
+        internal const int MaxCommissionBasisPoints = 50;
         private const int BasisPointScale = 10_000;
         internal const int DefaultSandboxPool = 100_000;
         internal const int MaxSandboxPool = 10_000_000;
@@ -270,11 +276,11 @@ namespace CityStockMarket
 
         internal void CommitTransfer(long cash) => Cash = cash;
 
-        internal static decimal MonthlyDividendRate(Listing listing) =>
+        internal static decimal MonthlyDividendRate(Listing listing, decimal multiplier) =>
             listing.Active && listing.ReportingLocations > 0 && listing.Profit > 0 && listing.Income > 0
-                ? .0005m + .0020m * Math.Min(listing.Profit / (decimal)listing.Income / .40m, 1m) : 0m;
+                ? multiplier * (.0005m + .0020m * Math.Min(listing.Profit / (decimal)listing.Income / .40m, 1m)) : 0m;
 
-        internal DividendSettlement PayMonthlyDividends(int month)
+        internal DividendSettlement PayMonthlyDividends(int month, decimal multiplier)
         {
             long room = Math.Max(0, CashLimit - Cash);
             long paid = 0;
@@ -284,10 +290,10 @@ namespace CityStockMarket
             foreach (Listing listing in Listings)
             {
                 if (listing.Shares <= 0) continue;
-                decimal rate = MonthlyDividendRate(listing);
+                decimal rate = MonthlyDividendRate(listing, multiplier);
                 if (rate <= 0) continue;
                 eligibleStocks++;
-                long payout = (long)Math.Round((long)listing.Shares * listing.Price * rate, MidpointRounding.AwayFromZero);
+                long payout = (long)decimal.Floor(listing.Price * rate) * listing.Shares;
                 long actual = Math.Min(payout, room - paid);
                 if (actual < payout) cashLimited = true;
                 if (actual <= 0) continue;
@@ -321,7 +327,7 @@ namespace CityStockMarket
             return true;
         }
 
-        internal string Trade(string id, int quantity, int quotedPrice, bool buy)
+        internal string Trade(string id, int quantity, int quotedPrice, bool buy, int commissionBps)
         {
             Listing listing = Listings.Find(item => item.Id == id);
             if (listing == null || !listing.Active)
@@ -338,7 +344,7 @@ namespace CityStockMarket
                 return MarketText.Get("请输入 1 至 10,000 股。", "Enter 1 to 10,000 shares.");
 
             long value = (long)quantity * listing.Price;
-            long commission = CommissionFor(value);
+            long commission = CommissionFor(value, commissionBps);
             if (buy)
             {
                 long debit = value + commission;
@@ -366,7 +372,7 @@ namespace CityStockMarket
             return MarketText.Get($"{(buy ? "已买入" : "已卖出")} {listing.DisplayName} {quantity:N0} 股 · 佣金 ₡{commission / 100m:N2}", $"{(buy ? "Bought" : "Sold")} {quantity:N0} shares of {listing.DisplayName} · Fee ₡{commission / 100m:N2}");
         }
 
-        internal string LiquidateHalted(string id, int shares, int quotedPrice, int recoveryPercent, out Listing closed)
+        internal string LiquidateHalted(string id, int shares, int quotedPrice, int recoveryPercent, int commissionBps, out Listing closed)
         {
             closed = null;
             Listing listing = Listings.Find(item => item.Id == id);
@@ -377,7 +383,7 @@ namespace CityStockMarket
 
             int liquidationPrice = Math.Max(1, (listing.Price * recoveryPercent + 50) / 100);
             long value = (long)listing.Shares * liquidationPrice;
-            long fee = CommissionFor(value);
+            long fee = CommissionFor(value, commissionBps);
             long proceeds = value - fee;
             if (proceeds <= 0 || Cash > CashLimit - proceeds)
                 return MarketText.Get("清算会超过账户余额上限，未扣减持仓。", "Liquidation would exceed the account cash cap. Your position was kept.");
@@ -392,8 +398,8 @@ namespace CityStockMarket
         }
 
         // 以整比分金额计算，每次成交独立四舍五入到分。
-        internal static long CommissionFor(long value) =>
-            (value * CommissionBasisPoints + BasisPointScale / 2) / BasisPointScale;
+        internal static long CommissionFor(long value, int commissionBps) =>
+            (value * commissionBps + BasisPointScale / 2) / BasisPointScale;
 
         private void TrimProtectedPrincipal()
         {
@@ -459,7 +465,7 @@ namespace CityStockMarket
                 throw new InvalidOperationException("股市存档中的账户数据无效。");
 
             Cash = cash;
-            long maxCostPerShare = MaxPrice + (version >= 8 ? CommissionFor(MaxPrice) : 0);
+            long maxCostPerShare = MaxPrice + (version >= 8 ? CommissionFor(MaxPrice, MaxCommissionBasisPoints) : 0);
             for (int index = 0; index < count; index++)
             {
                 reader.Read(out string id);

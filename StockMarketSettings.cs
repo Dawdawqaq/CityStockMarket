@@ -10,13 +10,14 @@ using Game.Settings;
 namespace CityStockMarket
 {
     [FileLocation(nameof(CityStockMarket))]
-    [SettingsUITabOrder(DisplayTab, ExchangeTab, InvestmentTab, AboutTab)]
+    [SettingsUITabOrder(DisplayTab, RulesTab, ExchangeTab, InvestmentTab, AboutTab)]
     public sealed class StockMarketSettings : ModSetting
     {
         internal const string AboutTab = "About";
         private const string AboutGroup = "About";
         internal const string DisplayTab = "Display";
         private const string DisplayGroup = "Display";
+        internal const string RulesTab = "Rules";
         internal const string ExchangeTab = "Exchange";
         internal const string InvestmentTab = "DirectedInvestment";
         private string exchangeTitleSuffix = string.Empty;
@@ -82,6 +83,45 @@ namespace CityStockMarket
         [SettingsUISlider(min = 1, max = 6, step = 1)]
         public int DirectedInvestmentMaxSlots { get; set; } = 4;
 
+        [SettingsUISection(RulesTab, RulesTab)]
+        public MarketPreset MarketPreset { get; set; }
+
+        [SettingsUISection(RulesTab, RulesTab)]
+        [SettingsUIMultilineText]
+        [SettingsUIHideByCondition(typeof(StockMarketSettings), nameof(HideCustomRules), true)]
+        public string PresetSummary => string.Empty;
+
+        [SettingsUISection(RulesTab, RulesTab)]
+        [SettingsUIHideByCondition(typeof(StockMarketSettings), nameof(HideCustomRules))]
+        public ValuationHint CustomValuationHint { get; set; } = ValuationHint.Band;
+
+        [SettingsUISection(RulesTab, RulesTab)]
+        [SettingsUIHideByCondition(typeof(StockMarketSettings), nameof(HideCustomRules))]
+        [SettingsUISlider(min = 50, max = 250, step = 25)]
+        public int CustomTaxSensitivity { get; set; } = 100;
+
+        [SettingsUISection(RulesTab, RulesTab)]
+        [SettingsUIHideByCondition(typeof(StockMarketSettings), nameof(HideCustomRules))]
+        [SettingsUISlider(min = 50, max = 250, step = 25)]
+        public int CustomVolatility { get; set; } = 100;
+
+        [SettingsUISection(RulesTab, RulesTab)]
+        [SettingsUIHideByCondition(typeof(StockMarketSettings), nameof(HideCustomRules))]
+        [SettingsUISlider(min = 0, max = 200, step = 25)]
+        public int CustomDividendMultiplier { get; set; } = 100;
+
+        [SettingsUISection(RulesTab, RulesTab)]
+        [SettingsUIHideByCondition(typeof(StockMarketSettings), nameof(HideCustomRules))]
+        [SettingsUISlider(min = 5, max = 35, step = 5)]
+        public int CustomCommissionBps { get; set; } = 15;
+
+        [SettingsUISection(RulesTab, RulesTab)]
+        [SettingsUIHideByCondition(typeof(StockMarketSettings), nameof(HideCustomRules))]
+        [SettingsUISlider(min = 50, max = 90, step = 10)]
+        public int CustomLiquidationRecovery { get; set; } = 80;
+
+        public bool HideCustomRules() => MarketPreset != MarketPreset.Custom;
+
         private static string CleanSuffix(string value)
         {
             if (string.IsNullOrEmpty(value)) return string.Empty;
@@ -109,6 +149,11 @@ namespace CityStockMarket
             DirectedInvestmentPerSeat = 1_000;
             DirectedInvestmentCooldownHours = 24;
             DirectedInvestmentMaxSlots = 4;
+            MarketPreset = MarketPreset.Relaxed;
+            CustomValuationHint = ValuationHint.Band;
+            CustomTaxSensitivity = CustomVolatility = CustomDividendMultiplier = 100;
+            CustomCommissionBps = 15;
+            CustomLiquidationRecovery = 80;
         }
     }
 
@@ -167,6 +212,23 @@ namespace CityStockMarket
             Option(nameof(StockMarketSettings.DirectedInvestmentPerSeat), "单岗位拨款额度", "Funding per job", "按营业点岗位计算额度。调高会让小门店也能收到更多款项。", "Sets the branch cap per job. Higher values also increase small branches' caps.");
             Option(nameof(StockMarketSettings.DirectedInvestmentCooldownHours), "同品牌冷却（游戏小时）", "Brand cooldown (game hours)", "缩短冷却可更频繁拨款。本次设置用于后续拨款。", "Shorter cooldowns allow more frequent funding. Applies to future payments.");
             Option(nameof(StockMarketSettings.DirectedInvestmentMaxSlots), "全城最高冷却名额", "Maximum citywide slots", "实际名额随上市数增加。提高上限可同时扶持更多品牌。", "Available slots grow with listing count. Higher limits allow more brands to be funded concurrently.");
+            entries[settings.GetOptionTabLocaleID(StockMarketSettings.RulesTab)] = simplifiedChinese ? "规则" : "Rules";
+            entries[settings.GetOptionLabelLocaleID(nameof(StockMarketSettings.PresetSummary))] = simplifiedChinese
+                ? "轻松：估值评级 · 波动 0.85× · 税率影响 1.0× · 分红 1.0× · 佣金 0.15% · 清算残值 80%\n精英：隐藏估值 · 波动 1.8× · 税率影响 1.8× · 分红 1.5× · 佣金 0.25% · 清算残值 50%"
+                : "Relaxed: valuation bands · 0.85× volatility · 1.0× tax effect · 1.0× dividends · 0.15% fee · 80% recovery\nElite: hidden valuation · 1.8× volatility · 1.8× tax effect · 1.5× dividends · 0.25% fee · 50% recovery";
+            Option(nameof(StockMarketSettings.MarketPreset), "股市模式", "Market preset", "轻松提供估值评级，波动温和。精英波动更大、分红倍率更高，佣金和清算折价也更高。自定义可单独调节规则。", "Relaxed offers valuation bands and calmer movement. Elite increases volatility, dividend rates, fees and liquidation discounts. Custom unlocks individual controls.");
+            Option(nameof(StockMarketSettings.CustomValuationHint), "估值提示", "Valuation hints", "选择隐藏、显示评级或显示精确参考价。", "Hide hints, show valuation bands, or show exact fair values.");
+            Option(nameof(StockMarketSettings.CustomTaxSensitivity), "税率影响（%）", "Tax impact (%)", "100 对应原版模组税率影响。调高会放大税率调整对估值的影响。", "100 preserves the original mod tax impact. Higher values make fair values respond more strongly to taxes.");
+            Option(nameof(StockMarketSettings.CustomVolatility), "行情波动（%）", "Market volatility (%)", "100 对应基础波动。调高会扩大随机波动，降低回归速度。", "100 is baseline volatility. Higher values increase noise and slow mean reversion.");
+            Option(nameof(StockMarketSettings.CustomDividendMultiplier), "分红倍率（%）", "Dividend multiplier (%)", "100 为基础分红，0 关闭分红。高分红与低佣金组合可能放宽短线套利限制。", "100 is the base payout; 0 turns off payouts. High dividends and low fees may permit short-term gains.");
+            Option(nameof(StockMarketSettings.CustomCommissionBps), "单边佣金（基点）", "One-way commission (bps)", "15 个基点等于 0.15%。低佣金与高分红组合可能放宽短线套利限制。", "15 basis points equals 0.15%. Low fees combined with high dividends may permit short-term gains.");
+            Option(nameof(StockMarketSettings.CustomLiquidationRecovery), "停牌清算残值（%）", "Halted stock recovery (%)", "手动清算时，以停牌前的价格乘残值率，再扣佣金。", "Voluntary liquidation uses the last price multiplied by this percentage, less fees.");
+            EnumLabel(MarketPreset.Relaxed, "轻松 · 稳健容错", "Relaxed · Steady & forgiving");
+            EnumLabel(MarketPreset.Elite, "精英 · 交易更难但收益更高", "Elite · Harder trades, higher reward");
+            EnumLabel(MarketPreset.Custom, "自定义 · 微调参数", "Custom · Tune parameters");
+            EnumLabel(ValuationHint.None, "隐藏", "Hidden");
+            EnumLabel(ValuationHint.Band, "估值评级", "Valuation bands");
+            EnumLabel(ValuationHint.Exact, "精确参考价", "Exact fair value");
             EnumLabel(DefaultView.Market, "行情", "Market");
             EnumLabel(DefaultView.Index, "综指", "Index");
             EnumLabel(DefaultView.Portfolio, "持仓", "Portfolio");

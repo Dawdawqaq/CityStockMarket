@@ -81,6 +81,7 @@ namespace CityStockMarket
         [ReadOnly] internal ComponentTypeHandle<PrefabRef> Prefabs;
         [ReadOnly] internal ComponentLookup<IndustrialProcessData> Processes;
         [ReadOnly] internal NativeArray<int> TaxRates;
+        internal NativeParallelHashSet<Entity> ActiveBrands;
         internal NativeParallelHashMap<Entity, BrandStatistics> Brands;
         internal NativeParallelHashMap<BrandIndustryKey, IndustryActivity> Industries;
         internal NativeParallelHashMap<BranchKey, BranchSize> Branches;
@@ -102,8 +103,11 @@ namespace CityStockMarket
             while (enumerator.NextEntityIndex(out int index))
             {
                 Entity brand = companies[index].m_Brand;
-                if (brand == Entity.Null || renters[index].m_Property == Entity.Null)
-                    continue;
+                if (brand == Entity.Null) continue;
+
+                // 正在换址或缺少经营缓冲的企业也能阻止品牌退市。
+                ActiveBrands.Add(brand);
+                if (renters[index].m_Property == Entity.Null) continue;
 
                 Resource resource = Processes.TryGetComponent(prefabRefs[index].m_Prefab, out var process)
                     ? process.m_Output.m_Resource

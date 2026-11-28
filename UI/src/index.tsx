@@ -26,9 +26,11 @@ interface ValuationEstimate {
     utilization?: number;
     margin: number;
     taxRate: number;
-    neutralTaxRate: number;
-    taxAdjustment: number;
+    neutralTaxRate?: number;
+    taxAdjustment?: number;
 }
+
+const enum ValuationHint { None, Band, Exact }
 
 interface Listing {
     id: string;
@@ -40,7 +42,9 @@ interface Listing {
     product: string;
     price: number;
     open: number;
-    fairPrice: number;
+    fairPrice?: number;
+    valuationBand?: number;
+    income?: number;
     valuation?: ValuationEstimate;
     monthlyDividendRate?: number;
     locations: number;
@@ -101,6 +105,7 @@ interface Snapshot {
     cash: number;
     cashLimit: number;
     commissionBasisPoints: number;
+    valuationHint?: ValuationHint;
     liquidationRecoveryPercent?: number;
     hardListingLimit?: number;
     orderLimit: number;
@@ -379,7 +384,7 @@ function MarketWindow({ close }: { close: () => void }) {
                 <button type="button" aria-pressed={portfolio} onClick={() => setView("portfolio")}>{t("持仓", "Portfolio")}</button>
                 <button type="button" aria-pressed={treasury} onClick={() => setView("treasury")}>{t("资金划转", "Transfers")}</button>
             </nav>
-            {showNewsTicker && <NewsTicker key={presentation.locale} cityName={cityName} openListing={openNewsListing} />}
+            {showNewsTicker && <NewsTicker key={`${presentation.locale}:${snapshot.valuationHint}`} cityName={cityName} openListing={openNewsListing} />}
             {portfolio && <PortfolioSummary cash={cash} holdings={filtered} />}
             {indexView ? <MarketIndexPanel title={indexTitle} summary={overview.marketSummary} sectors={sectors}
                 formatCash={wholeMoney} formatCompactCash={displayWholeMoney} openListing={openNewsListing}
@@ -446,7 +451,7 @@ function MarketWindow({ close }: { close: () => void }) {
                     {!portfolio && activeProduct && <ResourceOverview product={activeProduct} data={overview.production.find(item => item.product === activeProduct)} />}
                     {!warehouse && <>
                         {selected ? <CompanyDetail key={selected.id} listing={selected} business={businessMix.get(selected.id)}
-                            aliasLimit={snapshot.aliasLimit} locate={() => locateBranch(selected.id, false)} locatePending={Boolean(pendingFocus)}
+                            aliasLimit={snapshot.aliasLimit} hint={snapshot.valuationHint ?? ValuationHint.Band} locate={() => locateBranch(selected.id, false)} locatePending={Boolean(pendingFocus)}
                             locateFailed={focusError === selected.id}
                             bars={chart.id === selected.id ? chart.bars : []} /> : <div className="csm-empty">
                             {portfolio ? t("从行情页选择一家公司即可买入。", "Choose a company on the Market tab to buy shares.") : t("选中一只上市股票可查看走势图。", "Choose a listed stock to view its chart.")}
@@ -686,8 +691,8 @@ function BusinessBreakdown({ main, business, expanded, toggle }: {
     </div>;
 }
 
-function CompanyDetail({ listing, bars, business, aliasLimit, locate, locatePending, locateFailed }: {
-    listing: Listing; bars: PriceBar[]; business?: BusinessMix; aliasLimit: number; locate: () => void; locatePending: boolean; locateFailed: boolean;
+function CompanyDetail({ listing, bars, business, aliasLimit, hint, locate, locatePending, locateFailed }: {
+    listing: Listing; bars: PriceBar[]; business?: BusinessMix; aliasLimit: number; hint: ValuationHint; locate: () => void; locatePending: boolean; locateFailed: boolean;
 }) {
     const t = useMarketText();
     const sectors = useMemo(() => marketSectors(t), [t]);
@@ -702,6 +707,12 @@ function CompanyDetail({ listing, bars, business, aliasLimit, locate, locatePend
     const classification = listing.product ? `${sector.name} · ${productLabel(t, translate, listing.product)}` : sector.name;
     const profit = listing.reports ? wholeMoney(listing.profit) : t("暂无数据", "No data");
     const emptyChart = listing.open > 0 ? t("读取走势…", "Loading chart…") : listing.active ? t("等待首个市场报价", "Waiting for the first quote") : tradingStatus;
+    const valueLabel = hint === ValuationHint.None ? t("原版营收样本", "Daily Revenue")
+        : hint === ValuationHint.Band ? t("估值评级", "Valuation") : t("参考估值", "Fair value");
+    const value = hint === ValuationHint.None ? (listing.income === undefined ? "—" : displayWholeMoney(listing.income))
+        : hint === ValuationHint.Band ? (listing.valuationBand === undefined ? "—" : listing.valuationBand < 0
+            ? t("偏低", "Undervalued") : listing.valuationBand > 0 ? t("偏高", "Overvalued") : t("合理", "Fair"))
+            : listing.fairPrice === undefined ? "—" : money(listing.fairPrice);
     const timeRange = <TimeRangeSwitch history={monthly} change={setMonthly} />;
 
     function saveAlias(alias: string) {
@@ -744,40 +755,41 @@ function CompanyDetail({ listing, bars, business, aliasLimit, locate, locatePend
                     <div><small>{t("本地营业点", "Local locations")}</small><strong>{count(listing.locations)}</strong></div>
                     <div><small>{t("在岗 / 岗位", "Staff / Jobs")}</small><strong>{`${count(listing.workers)}\u00a0/\u00a0${count(listing.capacity)}`}</strong></div>
                     <div><small>{t("原版利润样本", "Game profit sample")}</small><strong title={profit}>{listing.reports ? compactCurrency(listing.profit) ?? profit : profit}</strong></div>
-                    <div><small>{t("参考估值", "Fair value")}</small><strong>{listing.active ? money(listing.fairPrice) : "—"}</strong></div>
+                    <div><small>{valueLabel}</small><strong>{value}</strong></div>
                 </div>
-                {listing.active && <ValuationFactors estimate={listing.valuation} dividendRate={listing.monthlyDividendRate} />}
+                {listing.active && <ValuationFactors hint={hint} estimate={listing.valuation} dividendRate={listing.monthlyDividendRate} />}
                 <ReliefPanel listingId={listing.id} format={wholeMoney} />
             </div>
         </>
     );
 }
 
-function ValuationFactors({ estimate, dividendRate }: { estimate?: ValuationEstimate; dividendRate?: number }) {
+function ValuationFactors({ hint, estimate, dividendRate }: { hint: ValuationHint; estimate?: ValuationEstimate; dividendRate?: number }) {
     const t = useMarketText();
-    if (!estimate) return <div className="csm-valuation">{t("缺少有效利润样本 · 沿用上次估值", "No valid profit sample · Using previous valuation")}</div>;
+    if (!estimate) return <div className="csm-valuation">{t("缺少有效利润样本", "No valid profit sample")}</div>;
 
     const { locationChange, workerChange, utilization, margin, taxRate, neutralTaxRate, taxAdjustment } = estimate;
     const signedCount = (value: number) => value > 0 ? `+${count(value)}` : count(value);
-    const taxEffect = Number((taxAdjustment * 100).toFixed(2));
+    const taxEffect = Number(((taxAdjustment ?? 0) * 100).toFixed(2));
     const rate = `${Number(taxRate.toFixed(2))}%`;
-    const taxHint = t("税率因子以 {0}% 为中性税率，表示税率在参考估值公式中的直接影响。利润样本单独计入，参考估值受价格上下限约束。", "The factor measures the direct effect of tax on fair value relative to the neutral rate of {0}%. Profit is counted separately. Fair value is subject to the price limits.", neutralTaxRate);
+    const taxHint = t("税率因子以 {0}% 为中性税率，表示税率在参考估值公式中的直接影响。利润样本单独计入，参考估值受价格上下限约束。", "The factor measures the direct effect of tax on fair value relative to the neutral rate of {0}%. Profit is counted separately. Fair value is subject to the price limits.", neutralTaxRate ?? 10);
     const employment = utilization === undefined ? t("在岗率 —", "Staffing —") : t("在岗率 {0}%", "Staffing {0}%", Math.round(utilization * 100));
     const employmentChange = workerChange ? t("（在岗 {0}）", " (staff {0})", signedCount(workerChange)) : "";
     const marginBound = margin <= -1 ? "≤" : margin >= 1 ? "≥" : "";
     const taxLabel = taxAdjustment === 0 ? t("中性", "Neutral") : t("因子 {0}", "Factor {0}", percent(taxEffect));
 
+    const label = hint === ValuationHint.None ? t("经营摘要", "Fundamentals") : t("估值依据", "Valuation factors");
     return (
-        <div className="csm-valuation" role="group" aria-label={t("估值依据", "Valuation factors")}>
-            <span>{t("估值依据", "Valuation factors")}</span>
+        <div className="csm-valuation" role="group" aria-label={label}>
+            <span>{label}</span>
             <span className="csm-valuation-factor">
                 {locationChange === undefined ? t("增长待对比", "Growth comparison pending") : locationChange === 0 ? t("营业点持平", "Locations unchanged") : t("营业点 {0}", "Locations {0}", signedCount(locationChange))}
             </span>
             <span className="csm-valuation-factor">{`${employment}${employmentChange}`}</span>
             <span className="csm-valuation-factor">{t("利润率 {0}{1}%", "Margin {0}{1}%", marginBound, Number((margin * 100).toFixed(1)))}</span>
-            <Tooltip tooltip={taxHint}>
+            {taxAdjustment !== undefined ? <Tooltip tooltip={taxHint}>
                 <span className="csm-valuation-factor">{t("税率 {0}（{1}）", "Tax {0} ({1})", rate, taxLabel)}</span>
-            </Tooltip>
+            </Tooltip> : <span className="csm-valuation-factor">{t("税率 {0}", "Tax {0}", rate)}</span>}
             {dividendRate !== undefined && <span className="csm-valuation-factor"
                 title={t("跨月后按首份有效经营快照与当时的持仓派息。", "Dividends use the first valid business snapshot and the holdings at settlement after the month changes.")}>{dividendRate > 0 ? t("预计月息 {0}%", "Est. monthly yield {0}%", dividendRate.toFixed(2)) : t("暂无分红资格", "Not eligible for dividends")}</span>}
         </div>
@@ -863,7 +875,8 @@ function OrderTicket({ listing, cash, cashLimit, commissionBasisPoints, orderLim
 
     function submit(action: "B" | "S" | "L", quantity: number) {
         if (pendingRef.current) return;
-        const request = `${action}:${Date.now() * 1000 + ++orderSequence % 1000}`;
+        const request = `${action}:${Date.now() * 1000 + ++orderSequence % 1000}:${commissionBasisPoints}`
+            + (action === "L" ? `:${liquidationRecoveryPercent}` : "");
         pendingRef.current = request;
         setPending({ request, company: stock.name });
         setFeedback("");

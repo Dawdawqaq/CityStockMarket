@@ -32,7 +32,7 @@ namespace CityStockMarket
 
         internal static ValuationEstimate Calculate(
             int locations, int workers, int capacity, long profit, long income,
-            double taxRate, int previousLocations, int previousWorkers)
+            double taxRate, int previousLocations, int previousWorkers, double taxSensitivity = 1)
         {
             double utilization = capacity > 0 ? Clamp((double)workers / capacity, 0, 1) : 0;
             double margin = ProfitMargin(profit, income);
@@ -53,7 +53,8 @@ namespace CityStockMarket
             }
 
             // 税率以百分点表示。这里是政策折溢价，保留企业账面利润的原始口径。
-            double taxMultiplier = Clamp(1 + .45 * (NeutralTaxRate - taxRate) / 100, .88, 1.12);
+            double maxTaxOffset = Clamp(.12 * taxSensitivity, .06, .30);
+            double taxMultiplier = Clamp(1 + .45 * taxSensitivity * (NeutralTaxRate - taxRate) / 100, 1 - maxTaxOffset, 1 + maxTaxOffset);
             int fairPrice = LimitPrice(BasePrice * size * operations * (1 + .55 * growth) * taxMultiplier);
             return new ValuationEstimate(fairPrice, locationChange, workerChange, capacity > 0 ? utilization : (double?)null,
                 margin, taxRate, taxMultiplier - 1);

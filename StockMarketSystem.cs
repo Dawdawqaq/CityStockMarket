@@ -40,6 +40,7 @@ namespace CityStockMarket
         private PrefabSystem prefabs;
         private NameSystem names;
         private NativeParallelHashMap<Entity, BrandStatistics> results;
+        private NativeParallelHashSet<Entity> activeBrands;
         private NativeParallelHashMap<BrandIndustryKey, IndustryActivity> productResults;
         private NativeParallelHashMap<BranchKey, BranchSize> branchResults;
         private NativeArray<int> taxSnapshot;
@@ -50,6 +51,10 @@ namespace CityStockMarket
         private bool reportedSnapshot;
         private uint lastUpdateFrame;
         private int sampleMonth;
+        private decimal monthDividendCap;
+        internal decimal EffectiveDividendMultiplier => Math.Min(monthDividendCap, Mod.Rules.DividendMultiplier);
+
+        internal void ObserveRules(MarketRules rules) => monthDividendCap = Math.Min(monthDividendCap, rules.DividendMultiplier);
         private uint lastQuoteFrame;
         private readonly Dictionary<string, MarketCandidate> candidates = new Dictionary<string, MarketCandidate>(256);
         private readonly Dictionary<Entity, string> candidateIds = new Dictionary<Entity, string>(256);
@@ -62,7 +67,6 @@ namespace CityStockMarket
         private readonly HashSet<(Sector Sector, string Product)> primaryListings = new HashSet<(Sector, string)>();
         private readonly HashSet<(Sector Sector, string Id)> sectorBrands = new HashSet<(Sector, string)>();
         private readonly HashSet<(Sector Sector, Resource Product, string Id)> productBrands = new HashSet<(Sector, Resource, string)>();
-        private readonly HashSet<Entity> localBusinessBrands = new HashSet<Entity>();
         private readonly HashSet<string> localBrands = new HashSet<string>(StringComparer.Ordinal);
         private readonly ChirperBridge chirper = new ChirperBridge();
         private readonly MarketMilestones milestones = new MarketMilestones();
@@ -129,6 +133,7 @@ namespace CityStockMarket
                 None = new[] { ComponentType.ReadOnly<Deleted>(), ComponentType.ReadOnly<Temp>() }
             });
             results = new NativeParallelHashMap<Entity, BrandStatistics>(512, Allocator.Persistent);
+            activeBrands = new NativeParallelHashSet<Entity>(512, Allocator.Persistent);
             productResults = new NativeParallelHashMap<BrandIndustryKey, IndustryActivity>(512, Allocator.Persistent);
             branchResults = new NativeParallelHashMap<BranchKey, BranchSize>(512, Allocator.Persistent);
         }
@@ -138,6 +143,7 @@ namespace CityStockMarket
             News.Reset();
             milestones.Reset();
             LastDividend = null;
+            monthDividendCap = Mod.Rules.DividendMultiplier;
             History.Reset();
             relief.Clear();
             reliefReceipts.Clear();
@@ -212,6 +218,8 @@ namespace CityStockMarket
             FinishPendingJob();
             if (results.IsCreated)
                 results.Dispose();
+            if (activeBrands.IsCreated)
+                activeBrands.Dispose();
             if (productResults.IsCreated)
                 productResults.Dispose();
             if (branchResults.IsCreated)
@@ -259,6 +267,7 @@ namespace CityStockMarket
             // 低频后台汇总企业组件，UI 更新只读取已完成的市场快照。
             sampleMonth = GetSampleMonth(frame);
             results.Clear();
+            activeBrands.Clear();
             productResults.Clear();
             branchResults.Clear();
             var job = new BrandStatisticsJob
@@ -277,6 +286,7 @@ namespace CityStockMarket
                 TaxRates = taxSnapshot,
                 Brands = results,
                 Industries = productResults,
+                ActiveBrands = activeBrands,
                 Branches = branchResults
             };
             samplingJob = job.Schedule(companyQuery, Dependency);
@@ -335,6 +345,7 @@ namespace CityStockMarket
             }
             SelectPrimaryProducts();
 
+            bool hasValidBrands = results.Count() > 0;
             var sectorCounts = new int[5];
             int occupiedSlots = 0;
             for (int index = 0; index < Book.Listings.Count; index++)
@@ -342,7 +353,7 @@ namespace CityStockMarket
                 Listing listing = Book.Listings[index];
                 if (candidates.TryGetValue(listing.Id, out MarketCandidate candidate))
                 {
-                    listing.HaltedSamples = 0;
+                    listing.ObserveAbsence(false);
                     UpdateListing(listing, candidate);
                     candidates.Remove(listing.Id);
                 }
@@ -354,8 +365,7 @@ namespace CityStockMarket
                     brandAvailable = brandAvailable && prefabs.TryGetEntity(prefab, out brand);
                     if (brandAvailable) RefreshListingName(listing, brand);
                     listing.Halt();
-                    bool absent = brandAvailable ? !localBusinessBrands.Contains(brand) : listing.Shares > 0;
-                    listing.HaltedSamples = absent ? Math.Min(listing.HaltedSamples + 1, MarketBook.DelistSamples) : 0;
+                    listing.ObserveAbsence(hasValidBrands && brandAvailable && !activeBrands.Contains(brand));
                     if (listing.HaltedSamples == MarketBook.WarningSamples)
                         AnnounceDelistingWarning(listing);
                     if (listing.Shares == 0 && listing.HaltedSamples >= MarketBook.DelistSamples)
@@ -402,9 +412,11 @@ namespace CityStockMarket
             TotalReportingLocations = reportingLocations;
             int closedMonth = History.Observe(sampleMonth, totalWorkers, totalLocations, reportingLocations, totalIncome, totalProfit,
                 totalOperatingWorkers, totalCapacity, Book.Listings);
+            MarketRules rules = Mod.Rules;
+            ObserveRules(rules);
             if (Mod.EnableDividends && MarketHistory.IsConsecutiveMonth(closedMonth, sampleMonth, HistoryPeriodsPerYear))
             {
-                DividendSettlement dividend = Book.PayMonthlyDividends(closedMonth);
+                DividendSettlement dividend = Book.PayMonthlyDividends(closedMonth, monthDividendCap);
                 LastDividend = dividend;
                 if (dividend.PaidCents > 0)
                 {
@@ -416,9 +428,10 @@ namespace CityStockMarket
             CollectMarketMilestones(previousListingCount);
             ObserveRelief(lastUpdateFrame);
             PublishBranches();
+            if (closedMonth != 0) monthDividendCap = rules.DividendMultiplier;
             if (Mod.BenchmarkMode == "calibration") LogCalibration();
             bool publishChirper = Mod.SyncChirper && chirper.Available;
-            News.Collect(Book.Listings, Mod.ShowNewsTicker || publishChirper);
+            News.Collect(Book.Listings, Mod.ShowNewsTicker || publishChirper, rules.Hint);
             if (publishChirper && News.TakeChirperHeadline() is MarketHeadline headline)
                 chirper.Publish(headline);
             IndustryRevision++;
@@ -534,11 +547,9 @@ namespace CityStockMarket
         private void CollectSectorActivity()
         {
             sectorActivity.Clear();
-            localBusinessBrands.Clear();
             foreach (var entry in productResults)
             {
                 BrandIndustryKey key = entry.Key;
-                if (entry.Value.Locations > 0) localBusinessBrands.Add(key.Brand);
                 if (key.Sector == Sector.Storage)
                     continue;
                 var sectorKey = (key.Brand, key.Sector);
@@ -717,7 +728,7 @@ namespace CityStockMarket
                 double taxRate = (double)statistics.TaxRateTotal / statistics.Locations;
                 estimate = StockValuation.Calculate(
                     statistics.Locations, statistics.Workers, statistics.Capacity, statistics.Profit, statistics.Income,
-                    taxRate, listing.Locations, listing.Workers);
+                    taxRate, listing.Locations, listing.Workers, Mod.Rules.TaxSensitivity);
             }
 
             ListingStatus previousStatus = listing.Status;
@@ -747,14 +758,15 @@ namespace CityStockMarket
         {
             lastQuoteFrame = frame;
             uint period = frame / QuoteInterval;
-            double marketNoise = QuotePricing.MarketNoise(period);
+            MarketRules rules = Mod.Rules;
+            double marketNoise = QuotePricing.MarketNoise(period, rules.Volatility);
             bool quoted = false;
             foreach (Listing listing in Book.Listings)
             {
                 if (!listing.Active || listing.OpeningFrame == frame)
                     continue;
 
-                int price = QuotePricing.NextPrice(listing.Id, period, listing.Price, listing.FairPrice, marketNoise, ref listing.QuoteVelocity);
+                int price = QuotePricing.NextPrice(listing.Id, period, listing.Price, listing.FairPrice, marketNoise, rules, ref listing.QuoteVelocity);
                 listing.MarkPrice(price);
                 quoted = true;
             }

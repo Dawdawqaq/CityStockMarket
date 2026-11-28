@@ -78,7 +78,7 @@ namespace CityStockMarket
             currentTop = null;
         }
 
-        internal void Collect(IReadOnlyList<Listing> listings, bool enabled)
+        internal void Collect(IReadOnlyList<Listing> listings, bool enabled, ValuationHint hint)
         {
             sampleNumber++;
             currentTop = null;
@@ -112,7 +112,7 @@ namespace CityStockMarket
                     }
                     if (CanPublish(listing.Id, CompanyCooldown))
                     {
-                        Candidate best = ForCompany(listing, before, current, move);
+                        Candidate best = ForCompany(listing, before, current, move, hint);
                         if (best.Text != null) candidates.Add(best);
                     }
                 }
@@ -170,7 +170,7 @@ namespace CityStockMarket
         private bool CanPublish(string key, int cooldown) =>
             !lastPublished.TryGetValue(key, out int last) || sampleNumber - last >= cooldown;
 
-        private static Candidate ForCompany(Listing listing, Sample before, Sample current, double priceMove)
+        private static Candidate ForCompany(Listing listing, Sample before, Sample current, double priceMove, ValuationHint hint)
         {
             string name = listing.DisplayName;
             var best = new Candidate { Key = listing.Id, ListingId = listing.Id, ChirperEligible = true };
@@ -187,10 +187,13 @@ namespace CityStockMarket
                 if (Math.Abs(gap) >= .08)
                     Offer(MarketText.Get($"业绩动向　{name} 统计利润率录得 {Rate(current.Margin.Value)}（前值 {Rate(before.Margin.Value)}）", $"Earnings · {name} reported a {Rate(current.Margin.Value)} margin (previously {Rate(before.Margin.Value)})."), 58 + Math.Min(30, Math.Abs(gap) * 100));
                 double valuationMove = Change(before.FairPrice, current.FairPrice);
-                if (Math.Abs(valuationMove) >= .05)
+                if (hint != ValuationHint.None && Math.Abs(valuationMove) >= .05)
                 {
                     string direction = valuationMove > 0 ? "上调" : "下调";
-                    Offer(MarketText.Get($"估值{direction}　{name} 最新参考估值{direction} {Rate(Math.Abs(valuationMove))}", $"Valuation · {name} fair value {(valuationMove > 0 ? "rose" : "fell")} {Rate(Math.Abs(valuationMove))}."), 56 + Math.Min(30, Math.Abs(valuationMove) * 175));
+                    if (hint == ValuationHint.Band)
+                        Offer(MarketText.Get($"研报关注　{name} 机构展望偏{(valuationMove > 0 ? "正面" : "谨慎")}", $"Research · Analysts are {(valuationMove > 0 ? "positive" : "cautious")} on {name}."), 56 + Math.Min(30, Math.Abs(valuationMove) * 175));
+                    else
+                        Offer(MarketText.Get($"估值{direction}　{name} 最新参考估值{direction} {Rate(Math.Abs(valuationMove))}", $"Valuation · {name} fair value {(valuationMove > 0 ? "rose" : "fell")} {Rate(Math.Abs(valuationMove))}."), 56 + Math.Min(30, Math.Abs(valuationMove) * 175));
                 }
             }
 

@@ -22,6 +22,10 @@ namespace CityStockMarket
         internal static SelectionMode SelectionMode => settings?.SelectionMode ?? SelectionMode.Balanced;
         internal static int DefaultMarketView => (int)(settings?.DefaultView ?? DefaultView.Market);
         internal static bool EnableDividends => settings?.EnableDividends ?? true;
+        internal static MarketRules Rules => MarketRules.Resolve(settings?.MarketPreset ?? MarketPreset.Relaxed,
+            settings?.CustomValuationHint ?? ValuationHint.Band, settings?.CustomTaxSensitivity ?? 100,
+            settings?.CustomVolatility ?? 100, settings?.CustomDividendMultiplier ?? 100,
+            settings?.CustomCommissionBps ?? 15, settings?.CustomLiquidationRecovery ?? 80);
         internal static string ExchangeTitleSuffix => settings?.ExchangeTitleSuffix.Trim() ?? string.Empty;
         internal static string IndexTitleSuffix => settings?.IndexTitleSuffix.Trim() ?? string.Empty;
         internal static int DirectedInvestmentGlobalCap => Math.Min(CashRelief.MaxLimit, Math.Max(0, settings?.DirectedInvestmentGlobalCap ?? CashRelief.DefaultLimit));
