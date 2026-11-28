@@ -50,6 +50,8 @@ interface Listing {
     reports: number;
     active: boolean;
     status: ListingStatus;
+    delistingWarning?: boolean;
+    exemptFromSlots?: boolean;
     shares: number;
     cost: number;
 }
@@ -99,6 +101,8 @@ interface Snapshot {
     cash: number;
     cashLimit: number;
     commissionBasisPoints: number;
+    liquidationRecoveryPercent?: number;
+    hardListingLimit?: number;
     orderLimit: number;
     positionLimit: number;
     aliasLimit: number;
@@ -228,8 +232,9 @@ function nextMarketSort(current: MarketSort | null, field: MarketSortField): Mar
     return null;
 }
 
-function listingStatusLabel(t: MarketText, status: ListingStatus) {
-    switch (status) {
+function listingStatusLabel(t: MarketText, listing: Listing) {
+    if (listing.delistingWarning) return t("退市预警", "Delisting warning");
+    switch (listing.status) {
         case ListingStatus.AwaitingSnapshot: return t("待采集", "Awaiting data");
         case ListingStatus.WarmingUp: return t("预热中", "Warming up");
         case ListingStatus.ProfitUnavailable: return t("缺样本", "Data unavailable");
@@ -413,7 +418,7 @@ function MarketWindow({ close }: { close: () => void }) {
                     <div className="csm-list-scroll">
                         {filtered.map(item => (
                             <button key={item.id} className="csm-row csm-stock" type="button" aria-pressed={selected?.id === item.id} onClick={() => setSelection(item.id)}
-                                title={`${item.name} · ${sectors[item.sector].name}${item.active ? "" : ` · ${listingStatusLabel(t, item.status)}`}`}>
+                                title={`${item.name} · ${sectors[item.sector].name}${item.active ? "" : ` · ${listingStatusLabel(t, item)}`}`}>
                                 <div className="csm-brand"><i className="csm-dot" style={{ backgroundColor: sectors[item.sector].color }} />
                                     <div className="csm-brand-name">
                                         <div className="csm-brand-heading">
@@ -427,7 +432,7 @@ function MarketWindow({ close }: { close: () => void }) {
                                 {portfolio ? <PositionMetrics listing={item} /> : <>
                                     <div className="csm-price">{item.open > 0 ? money(item.price) : "—"}</div>
                                     <div className={`csm-change ${item.active ? direction(barChange(item)) : ""}`}>
-                                        {item.active ? percent(barChange(item)) : listingStatusLabel(t, item.status)}
+                                        {item.active ? percent(barChange(item)) : listingStatusLabel(t, item)}
                                     </div>
                                 </>}
                             </button>
@@ -447,7 +452,8 @@ function MarketWindow({ close }: { close: () => void }) {
                             {portfolio ? t("从行情页选择一家公司即可买入。", "Choose a company on the Market tab to buy shares.") : t("选中一只上市股票可查看走势图。", "Choose a listed stock to view its chart.")}
                         </div>}
                         <OrderTicket listing={selected} cash={cash} cashLimit={snapshot.cashLimit} commissionBasisPoints={snapshot.commissionBasisPoints}
-                            orderLimit={snapshot.orderLimit} positionLimit={snapshot.positionLimit} />
+                            orderLimit={snapshot.orderLimit} positionLimit={snapshot.positionLimit} liquidationRecoveryPercent={snapshot.liquidationRecoveryPercent}
+                            atListingLimit={listings.length >= (snapshot.hardListingLimit ?? 60)} />
                     </>}
                 </div>
             </div>}
@@ -690,7 +696,7 @@ function CompanyDetail({ listing, bars, business, aliasLimit, locate, locatePend
     const [monthly, setMonthly] = useState(false);
     const [editingAlias, setEditingAlias] = useState(false);
     const [aliasDraft, setAliasDraft] = useState("");
-    const tradingStatus = listingStatusLabel(t, listing.status);
+    const tradingStatus = listingStatusLabel(t, listing);
     const movement = barChange(listing);
     const sector = sectors[listing.sector];
     const classification = listing.product ? `${sector.name} · ${productLabel(t, translate, listing.product)}` : sector.name;
@@ -778,7 +784,8 @@ function ValuationFactors({ estimate, dividendRate }: { estimate?: ValuationEsti
     );
 }
 
-type OrderTicketProps = Pick<Snapshot, "cash" | "cashLimit" | "commissionBasisPoints" | "orderLimit" | "positionLimit"> & { listing?: Listing };
+type OrderTicketProps = Pick<Snapshot, "cash" | "cashLimit" | "commissionBasisPoints" | "orderLimit" | "positionLimit" | "liquidationRecoveryPercent">
+    & { listing?: Listing; atListingLimit: boolean };
 
 function commissionFor(notional: number, rate: number) {
     return Math.floor((notional * rate + basisPointScale / 2) / basisPointScale);
@@ -793,7 +800,8 @@ function affordableShares(budget: number, price: number, rate: number, orderLimi
     return Math.floor((cents * basisPointScale + basisPointScale / 2 - 1) / (price * (basisPointScale + rate)));
 }
 
-function OrderTicket({ listing, cash, cashLimit, commissionBasisPoints, orderLimit, positionLimit }: OrderTicketProps) {
+function OrderTicket({ listing, cash, cashLimit, commissionBasisPoints, orderLimit, positionLimit,
+    liquidationRecoveryPercent = 80, atListingLimit }: OrderTicketProps) {
     const t = useMarketText();
     const [manualQuantity, setManualQuantity] = useState("1");
     const [allocation, setAllocation] = useState<Allocation | null>(null);
@@ -852,13 +860,46 @@ function OrderTicket({ listing, cash, cashLimit, commissionBasisPoints, orderLim
         setFeedback("");
     }
 
-    function placeOrder() {
-        if (problem || pendingRef.current) return;
-        const request = `${buy ? "B" : "S"}:${Date.now() * 1000 + ++orderSequence % 1000}`;
+
+    function submit(action: "B" | "S" | "L", quantity: number) {
+        if (pendingRef.current) return;
+        const request = `${action}:${Date.now() * 1000 + ++orderSequence % 1000}`;
         pendingRef.current = request;
         setPending({ request, company: stock.name });
         setFeedback("");
-        trigger(marketGroup, "trade", stock.id, shares, stock.price, request);
+        trigger(marketGroup, action === "L" ? "liquidateHalted" : "trade", stock.id, quantity, stock.price, request);
+    }
+
+    function placeOrder() {
+        if (!problem) submit(buy ? "B" : "S", shares);
+    }
+
+    if (stock.delistingWarning && stock.shares > 0 && stock.price > 0 && stock.status === ListingStatus.Halted) {
+        const unitPrice = Math.max(1, Math.floor((stock.price * liquidationRecoveryPercent + 50) / 100));
+        const notional = unitPrice * stock.shares;
+        const fee = commissionFor(notional, commissionBasisPoints);
+        const proceeds = notional - fee;
+        const change = proceeds - stock.cost;
+        const unavailable = proceeds > cashLimit - cash;
+        return <section className="csm-ticket" aria-label={t("场外清算", "Position liquidation")}>
+            <div className="csm-position">
+                <strong>{t("场外清算", "Position liquidation")}</strong>
+                <span>{t("残值 {0}%", "Recovery {0}%", liquidationRecoveryPercent)}</span>
+                <span>{t("{0} 股 · 每股 {1}", "{0} shares · {1} each", count(stock.shares), money(unitPrice))}</span>
+            </div>
+            <div className="csm-order">
+                <div className="csm-order-total">
+                    <small>{t("预计到账 {0} · 佣金 {1}", "Est. proceeds {0} · Fee {1}", money(proceeds), money(fee))}</small>
+                    <small className={direction(change)}>{t("清算盈亏 {0}", "P/L on liquidation {0}", signedMoney(change))}</small>
+                </div>
+                <button className="csm-submit" type="button" disabled={Boolean(pending) || unavailable}
+                    onClick={() => submit("L", stock.shares)}>{t("确认清算全部持仓", "Confirm full liquidation")}</button>
+            </div>
+            <div className="csm-status" role="status">{receiptText || (unavailable
+                ? t("清算会超过投资账户现金上限。", "Liquidation would exceed the investment account cash cap.")
+                : t("也可以继续持有，等待品牌重新营业。", "You can keep holding and wait for the brand to reopen."))}</div>
+            {atListingLimit && stock.exemptFromSlots && <small>{t("账本已达 60 只硬上限，清算可释放一个名额。", "The 60-stock book is full. Liquidation frees one slot.")}</small>}
+        </section>;
     }
 
     return (

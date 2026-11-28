@@ -50,6 +50,13 @@ namespace CityStockMarket
         internal IReadOnlyList<HistoryPoint> Prices(int ticker) =>
             monthlyPrices.TryGetValue(ticker, out var prices) ? prices : (IReadOnlyList<HistoryPoint>)Array.Empty<HistoryPoint>();
 
+        internal void RemoveTicker(int ticker)
+        {
+            bool pendingChanged = pendingPrices.Remove(ticker);
+            if (monthlyPrices.Remove(ticker) || pendingChanged)
+                MonthlyRevision++;
+        }
+
         internal int Observe(int sampleMonth, long workers, long locations, int reportingLocations, long income, long profit,
             long operatingWorkers, long operatingCapacity, IReadOnlyList<Listing> listings)
         {

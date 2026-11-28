@@ -62,6 +62,7 @@ namespace CityStockMarket
         private readonly HashSet<(Sector Sector, string Product)> primaryListings = new HashSet<(Sector, string)>();
         private readonly HashSet<(Sector Sector, string Id)> sectorBrands = new HashSet<(Sector, string)>();
         private readonly HashSet<(Sector Sector, Resource Product, string Id)> productBrands = new HashSet<(Sector, Resource, string)>();
+        private readonly HashSet<Entity> localBusinessBrands = new HashSet<Entity>();
         private readonly HashSet<string> localBrands = new HashSet<string>(StringComparer.Ordinal);
         private readonly ChirperBridge chirper = new ChirperBridge();
         private readonly MarketMilestones milestones = new MarketMilestones();
@@ -335,19 +336,35 @@ namespace CityStockMarket
             SelectPrimaryProducts();
 
             var sectorCounts = new int[5];
-            foreach (Listing listing in Book.Listings)
+            int occupiedSlots = 0;
+            for (int index = 0; index < Book.Listings.Count; index++)
             {
+                Listing listing = Book.Listings[index];
                 if (candidates.TryGetValue(listing.Id, out MarketCandidate candidate))
                 {
+                    listing.HaltedSamples = 0;
                     UpdateListing(listing, candidate);
                     candidates.Remove(listing.Id);
                 }
                 else
                 {
-                    if (prefabs.TryGetPrefab(new PrefabID(nameof(BrandPrefab), listing.Id), out PrefabBase prefab) &&
-                        prefab is BrandPrefab && prefabs.TryGetEntity(prefab, out Entity brand))
-                        RefreshListingName(listing, brand);
+                    bool brandAvailable = prefabs.TryGetPrefab(new PrefabID(nameof(BrandPrefab), listing.Id), out PrefabBase prefab) &&
+                        prefab is BrandPrefab;
+                    Entity brand = Entity.Null;
+                    brandAvailable = brandAvailable && prefabs.TryGetEntity(prefab, out brand);
+                    if (brandAvailable) RefreshListingName(listing, brand);
                     listing.Halt();
+                    bool absent = brandAvailable ? !localBusinessBrands.Contains(brand) : listing.Shares > 0;
+                    listing.HaltedSamples = absent ? Math.Min(listing.HaltedSamples + 1, MarketBook.DelistSamples) : 0;
+                    if (listing.HaltedSamples == MarketBook.WarningSamples)
+                        AnnounceDelistingWarning(listing);
+                    if (listing.Shares == 0 && listing.HaltedSamples >= MarketBook.DelistSamples)
+                    {
+                        RemoveListing(listing);
+                        AnnounceDelisting(listing);
+                        index--;
+                        continue;
+                    }
                     listing.Locations = 0;
                     listing.Workers = 0;
                     listing.Capacity = 0;
@@ -355,13 +372,18 @@ namespace CityStockMarket
                     listing.Income = 0;
                     listing.ReportingLocations = 0;
                 }
-                CountListing(listing, sectorCounts);
+                if (!listing.ExemptFromActiveSlots)
+                {
+                    occupiedSlots++;
+                    CountListing(listing, sectorCounts);
+                }
             }
 
             int previousListingCount = Book.Listings.Count;
-            int listingLimit = Mod.ListingTarget;
-            if (Book.Listings.Count < listingLimit)
-                ListNewBrands(sectorCounts, listingLimit);
+            int targetCapacity = Mod.ListingTarget;
+            int openSlots = Math.Min(Math.Max(0, targetCapacity - occupiedSlots), MarketBook.ListingLimit - Book.Listings.Count);
+            if (openSlots > 0)
+                ListNewBrands(sectorCounts, targetCapacity, openSlots);
             BuildIndustryOverview();
             long totalWorkers = 0;
             long totalLocations = 0;
@@ -512,9 +534,11 @@ namespace CityStockMarket
         private void CollectSectorActivity()
         {
             sectorActivity.Clear();
+            localBusinessBrands.Clear();
             foreach (var entry in productResults)
             {
                 BrandIndustryKey key = entry.Key;
+                if (entry.Value.Locations > 0) localBusinessBrands.Add(key.Brand);
                 if (key.Sector == Sector.Storage)
                     continue;
                 var sectorKey = (key.Brand, key.Sector);
@@ -568,7 +592,7 @@ namespace CityStockMarket
             }
         }
 
-        private void ListNewBrands(int[] sectorCounts, int limit)
+        private void ListNewBrands(int[] sectorCounts, int targetCapacity, int openSlots)
         {
             candidateOrder.Clear();
             foreach (var pair in candidates)
@@ -582,18 +606,18 @@ namespace CityStockMarket
                 return compareWorkers != 0 ? compareWorkers : string.CompareOrdinal(first.Key, second.Key);
             });
 
-            int[] quotas = Mod.SelectionMode == SelectionMode.Balanced ? MarketAdmission.Quotas(limit) : null;
+            int[] quotas = Mod.SelectionMode == SelectionMode.Balanced ? MarketAdmission.Quotas(targetCapacity) : null;
             // 均衡模式优先补足细分行业，两个模式都按在岗人数填充剩余席位。
-            if (quotas != null) AdmitCandidates(sectorCounts, limit, quotas, prioritizeCoverage: true);
-            AdmitCandidates(sectorCounts, limit, quotas, prioritizeCoverage: false);
+            if (quotas != null) openSlots = AdmitCandidates(sectorCounts, openSlots, quotas, prioritizeCoverage: true);
+            if (openSlots > 0) AdmitCandidates(sectorCounts, openSlots, quotas, prioritizeCoverage: false);
         }
 
-        private void AdmitCandidates(int[] sectorCounts, int limit, int[] quotas, bool prioritizeCoverage)
+        private int AdmitCandidates(int[] sectorCounts, int openSlots, int[] quotas, bool prioritizeCoverage)
         {
             foreach (var pair in candidateOrder)
             {
-                if (Book.Listings.Count >= limit)
-                    return;
+                if (openSlots == 0)
+                    break;
                 MarketCandidate candidate = pair.Value;
                 if (!candidates.ContainsKey(pair.Key) || (quotas != null && sectorCounts[(int)candidate.Sector] >= quotas[(int)candidate.Sector]))
                     continue;
@@ -606,7 +630,9 @@ namespace CityStockMarket
                 Book.Listings.Add(listing);
                 candidates.Remove(pair.Key);
                 CountListing(listing, sectorCounts);
+                openSlots--;
             }
+            return openSlots;
         }
 
         private void CountListing(Listing listing, int[] sectorCounts)

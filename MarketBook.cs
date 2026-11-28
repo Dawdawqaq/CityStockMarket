@@ -104,6 +104,9 @@ namespace CityStockMarket
         internal double QuoteVelocity;
         internal int Shares;
         internal long Cost;
+        internal int HaltedSamples;
+        internal bool HasDelistingWarning => Status == ListingStatus.Halted && HaltedSamples >= MarketBook.WarningSamples;
+        internal bool ExemptFromActiveSlots => HasDelistingWarning && HaltedSamples >= MarketBook.DelistSamples && Shares > 0;
         internal readonly List<PriceBar> History = new List<PriceBar>(MarketBook.HistoryLimit);
 
         internal void ResetTradingSession()
@@ -111,6 +114,7 @@ namespace CityStockMarket
             Array.Clear(Business, 0, Business.Length);
             BusinessProducts.Clear();
             Status = ListingStatus.AwaitingSnapshot;
+            HaltedSamples = 0;
             missingProfitSamples = 0;
             Valuation = null;
         }
@@ -187,6 +191,9 @@ namespace CityStockMarket
     internal sealed class MarketBook
     {
         internal const int ListingLimit = 60;
+        internal const int WarningSamples = 12;
+        internal const int DelistSamples = 24;
+        internal const int DefaultLiquidationRecoveryPercent = 80;
         internal const int HistoryLimit = 48;
         internal const int QuotesPerBar = 4;
         internal const int MinPrice = 500;
@@ -357,6 +364,31 @@ namespace CityStockMarket
             }
 
             return MarketText.Get($"{(buy ? "已买入" : "已卖出")} {listing.DisplayName} {quantity:N0} 股 · 佣金 ₡{commission / 100m:N2}", $"{(buy ? "Bought" : "Sold")} {quantity:N0} shares of {listing.DisplayName} · Fee ₡{commission / 100m:N2}");
+        }
+
+        internal string LiquidateHalted(string id, int shares, int quotedPrice, int recoveryPercent, out Listing closed)
+        {
+            closed = null;
+            Listing listing = Listings.Find(item => item.Id == id);
+            if (listing == null || !listing.HasDelistingWarning || listing.Shares <= 0)
+                return MarketText.Get("这笔停牌持仓当前无法清算。", "This halted position cannot be liquidated right now.");
+            if (listing.Price <= 0 || listing.Price != quotedPrice || listing.Shares != shares)
+                return MarketText.Get("清算报价已变化，请核对后重试。", "The liquidation quote changed. Review it and try again.");
+
+            int liquidationPrice = Math.Max(1, (listing.Price * recoveryPercent + 50) / 100);
+            long value = (long)listing.Shares * liquidationPrice;
+            long fee = CommissionFor(value);
+            long proceeds = value - fee;
+            if (proceeds <= 0 || Cash > CashLimit - proceeds)
+                return MarketText.Get("清算会超过账户余额上限，未扣减持仓。", "Liquidation would exceed the account cash cap. Your position was kept.");
+
+            Cash += proceeds;
+            listing.Shares = 0;
+            listing.Cost = 0;
+            TrimProtectedPrincipal();
+            closed = listing;
+            return MarketText.Get($"已清算 {listing.DisplayName} {shares:N0} 股 · 到账 ₡{proceeds / 100m:N2} · 佣金 ₡{fee / 100m:N2}",
+                $"Liquidated {shares:N0} shares of {listing.DisplayName} · Credited ₡{proceeds / 100m:N2} · Fee ₡{fee / 100m:N2}");
         }
 
         // 以整比分金额计算，每次成交独立四舍五入到分。

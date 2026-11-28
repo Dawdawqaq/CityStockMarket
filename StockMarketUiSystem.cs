@@ -107,6 +107,7 @@ namespace CityStockMarket
             AddBinding(new TriggerBinding<string>(Group, "selectMonthlyChart", OnSelectMonthlyChart));
             AddBinding(new TriggerBinding<string>(Group, "selectBusiness", OnBusinessSelection));
             AddBinding(new TriggerBinding<string, int, int, string>(Group, "trade", OnTrade));
+            AddBinding(new TriggerBinding<string, int, int, string>(Group, "liquidateHalted", OnLiquidateHalted));
             AddBinding(new TriggerBinding<string, string>(Group, "renameListing", OnRenameListing));
             AddBinding(new TriggerBinding<string, int, bool>(Group, "focusBranch", OnFocusBranch));
             AddBinding(new TriggerBinding<int, bool, int>(Group, "transferTreasury", OnTreasuryTransfer));
@@ -333,6 +334,17 @@ namespace CityStockMarket
                 .Select(point => new[] { point.Month, point.Value })
         };
 
+        private void OnLiquidateHalted(string id, int shares, int quotedPrice, string order)
+        {
+            if (order == null || order.Length < 3 || !order.StartsWith("L:", StringComparison.Ordinal) ||
+                !long.TryParse(order.Substring(2), out _))
+                return;
+
+            string receipt = market.LiquidateHalted(id, shares, quotedPrice);
+            orderStatus.Update(order + "|" + receipt);
+            snapshot.Update();
+        }
+
         private void OnTrade(string id, int quantity, int quotedPrice, string order)
         {
             if (order == null || order.Length < 3 || order[1] != ':' ||
@@ -399,6 +411,8 @@ namespace CityStockMarket
             cash = market.Book.Cash,
             cashLimit = MarketBook.CashLimit,
             commissionBasisPoints = MarketBook.CommissionBasisPoints,
+            liquidationRecoveryPercent = MarketBook.DefaultLiquidationRecoveryPercent,
+            hardListingLimit = MarketBook.ListingLimit,
             orderLimit = MarketBook.OrderLimit,
             positionLimit = MarketBook.PositionLimit,
             aliasLimit = MarketBook.AliasLimit,
@@ -622,6 +636,8 @@ namespace CityStockMarket
             monthlyDividendRate = Mod.EnableDividends ? (decimal?)(100m * MarketBook.MonthlyDividendRate(listing)) : null,
             active = listing.Active,
             status = (int)listing.Status,
+            delistingWarning = listing.HasDelistingWarning,
+            exemptFromSlots = listing.ExemptFromActiveSlots,
             shares = listing.Shares,
             cost = listing.Cost,
             fairPrice = listing.FairPrice,
