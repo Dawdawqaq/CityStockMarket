@@ -1,10 +1,12 @@
 using System;
 using Game.Agents;
 using Game.Buildings;
+using Game.Common;
 using Game.Companies;
 using Game.Economy;
 using Game.Prefabs;
 using Game.Simulation;
+using Game.Tools;
 using Unity.Burst;
 using Unity.Burst.Intrinsics;
 using Unity.Collections;
@@ -80,6 +82,11 @@ namespace CityStockMarket
         [ReadOnly] internal ComponentTypeHandle<Game.Companies.StorageCompany> Storage;
         [ReadOnly] internal ComponentTypeHandle<PrefabRef> Prefabs;
         [ReadOnly] internal ComponentLookup<IndustrialProcessData> Processes;
+        [ReadOnly] internal ComponentLookup<Building> Buildings;
+        [ReadOnly] internal ComponentLookup<Deleted> DeletedBuildings;
+        [ReadOnly] internal ComponentLookup<Temp> TemporaryBuildings;
+        [ReadOnly] internal ComponentLookup<Abandoned> AbandonedBuildings;
+        [ReadOnly] internal ComponentLookup<Destroyed> DestroyedBuildings;
         [ReadOnly] internal NativeArray<int> TaxRates;
         internal NativeParallelHashSet<Entity> ActiveBrands;
         internal NativeParallelHashMap<Entity, BrandStatistics> Brands;
@@ -107,7 +114,11 @@ namespace CityStockMarket
 
                 // 正在换址或缺少经营缓冲的企业也能阻止品牌退市。
                 ActiveBrands.Add(brand);
-                if (renters[index].m_Property == Entity.Null) continue;
+                Entity property = renters[index].m_Property;
+                // 拆除后企业可能仍保留租赁引用，经营统计只计有效建筑。
+                if (property == Entity.Null || !Buildings.HasComponent(property) || DeletedBuildings.HasComponent(property) ||
+                    TemporaryBuildings.HasComponent(property) || AbandonedBuildings.HasComponent(property) || DestroyedBuildings.HasComponent(property))
+                    continue;
 
                 Resource resource = Processes.TryGetComponent(prefabRefs[index].m_Prefab, out var process)
                     ? process.m_Output.m_Resource
@@ -127,7 +138,7 @@ namespace CityStockMarket
                     continue;
 
                 // 同一品牌在同一栋楼里的营业点合并，定位时只访问该楼一次。
-                var branch = new BranchKey(brand, renters[index].m_Property);
+                var branch = new BranchKey(brand, property);
                 Branches.TryGetValue(branch, out BranchSize size);
                 size.Workers += workers;
                 size.Capacity += workplaces[index].m_MaxWorkers;

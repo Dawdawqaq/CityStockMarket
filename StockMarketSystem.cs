@@ -283,6 +283,11 @@ namespace CityStockMarket
                 Storage = GetComponentTypeHandle<Game.Companies.StorageCompany>(true),
                 Prefabs = GetComponentTypeHandle<PrefabRef>(true),
                 Processes = GetComponentLookup<IndustrialProcessData>(true),
+                Buildings = GetComponentLookup<Building>(true),
+                DeletedBuildings = GetComponentLookup<Deleted>(true),
+                TemporaryBuildings = GetComponentLookup<Temp>(true),
+                AbandonedBuildings = GetComponentLookup<Abandoned>(true),
+                DestroyedBuildings = GetComponentLookup<Destroyed>(true),
                 TaxRates = taxSnapshot,
                 Brands = results,
                 Industries = productResults,
@@ -526,7 +531,8 @@ namespace CityStockMarket
             {
                 Entity building = site.Building;
                 bool exists = EntityManager.Exists(building) && EntityManager.HasComponent<Building>(building) &&
-                    !EntityManager.HasComponent<Deleted>(building);
+                    !EntityManager.HasComponent<Deleted>(building) && !EntityManager.HasComponent<Temp>(building) &&
+                    !EntityManager.HasComponent<Abandoned>(building) && !EntityManager.HasComponent<Destroyed>(building);
                 if (exists)
                 {
                     if (first == Entity.Null) first = building;
