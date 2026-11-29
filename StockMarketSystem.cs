@@ -358,7 +358,7 @@ namespace CityStockMarket
                 Listing listing = Book.Listings[index];
                 if (candidates.TryGetValue(listing.Id, out MarketCandidate candidate))
                 {
-                    listing.ObserveAbsence(false);
+                    listing.ObserveHalt(HaltReview.AwaitingSample);
                     UpdateListing(listing, candidate);
                     candidates.Remove(listing.Id);
                 }
@@ -370,7 +370,9 @@ namespace CityStockMarket
                     brandAvailable = brandAvailable && prefabs.TryGetEntity(prefab, out brand);
                     if (brandAvailable) RefreshListingName(listing, brand);
                     listing.Halt();
-                    listing.ObserveAbsence(hasValidBrands && brandAvailable && !activeBrands.Contains(brand));
+                    var review = !hasValidBrands ? HaltReview.AwaitingSample : !brandAvailable ? HaltReview.MissingBrand
+                        : activeBrands.Contains(brand) ? HaltReview.LocalCompany : HaltReview.ConfirmingAbsence;
+                    listing.ObserveHalt(review);
                     if (listing.HaltedSamples == MarketBook.WarningSamples)
                         AnnounceDelistingWarning(listing);
                     if (listing.Shares == 0 && listing.HaltedSamples >= MarketBook.DelistSamples)

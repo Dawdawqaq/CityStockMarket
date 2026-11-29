@@ -670,6 +670,9 @@ namespace CityStockMarket
             active = listing.Active,
             status = (int)listing.Status,
             delistingWarning = listing.HasDelistingWarning,
+            haltReview = listing.Status == ListingStatus.Halted && listing.Shares > 0 ? (int?)listing.Review : null,
+            remainingClearanceSamples = listing.Status == ListingStatus.Halted && listing.Shares > 0 && listing.Review == HaltReview.ConfirmingAbsence
+                ? (int?)Math.Max(0, MarketBook.WarningSamples - listing.HaltedSamples) : null,
             exemptFromSlots = listing.ExemptFromActiveSlots,
             shares = listing.Shares,
             cost = listing.Cost,

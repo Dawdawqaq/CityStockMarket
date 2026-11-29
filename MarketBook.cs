@@ -32,6 +32,8 @@ namespace CityStockMarket
         AwaitingSnapshot, WarmingUp, ProfitUnavailable, Trading, Halted
     }
 
+    internal enum HaltReview { AwaitingSample, MissingBrand, LocalCompany, ConfirmingAbsence }
+
     internal struct IndustryActivity
     {
         internal int Locations;
@@ -105,6 +107,7 @@ namespace CityStockMarket
         internal int Shares;
         internal long Cost;
         internal int HaltedSamples { get; private set; }
+        internal HaltReview Review { get; private set; }
         private bool zeroLocationsConfirmed;
         internal bool HasDelistingWarning => Status == ListingStatus.Halted && HaltedSamples >= MarketBook.WarningSamples;
         internal bool ExemptFromActiveSlots => HasDelistingWarning && HaltedSamples >= MarketBook.DelistSamples && Shares > 0;
@@ -115,13 +118,15 @@ namespace CityStockMarket
             Array.Clear(Business, 0, Business.Length);
             BusinessProducts.Clear();
             Status = ListingStatus.AwaitingSnapshot;
-            ObserveAbsence(false);
+            ObserveHalt(HaltReview.AwaitingSample);
             missingProfitSamples = 0;
             Valuation = null;
         }
 
-        internal void ObserveAbsence(bool confirmed)
+        internal void ObserveHalt(HaltReview review)
         {
+            Review = review;
+            bool confirmed = review == HaltReview.ConfirmingAbsence;
             HaltedSamples = confirmed && zeroLocationsConfirmed ? Math.Min(HaltedSamples + 1, MarketBook.DelistSamples) : 0;
             zeroLocationsConfirmed = confirmed;
         }

@@ -31,6 +31,7 @@ interface ValuationEstimate {
 }
 
 const enum ValuationHint { None, Band, Exact }
+const enum HaltReview { AwaitingSample, MissingBrand, LocalCompany, ConfirmingAbsence }
 
 interface Listing {
     id: string;
@@ -55,6 +56,8 @@ interface Listing {
     active: boolean;
     status: ListingStatus;
     delistingWarning?: boolean;
+    haltReview?: HaltReview;
+    remainingClearanceSamples?: number;
     exemptFromSlots?: boolean;
     shares: number;
     cost: number;
@@ -912,6 +915,25 @@ function OrderTicket({ listing, cash, cashLimit, commissionBasisPoints, orderLim
                 ? t("清算会超过投资账户现金上限。", "Liquidation would exceed the investment account cash cap.")
                 : t("也可以继续持有，等待品牌重新营业。", "You can keep holding and wait for the brand to reopen."))}</div>
             {atListingLimit && stock.exemptFromSlots && <small>{t("账本已达 60 只硬上限，清算可释放一个名额。", "The 60-stock book is full. Liquidation frees one slot.")}</small>}
+        </section>;
+    }
+
+    if (stock.status === ListingStatus.Halted && stock.shares > 0) {
+        const reason = stock.haltReview === HaltReview.MissingBrand
+            ? t("品牌资料未加载，暂时无法确认是否已离城。", "The brand data is unavailable. Its departure cannot be confirmed yet.")
+            : stock.haltReview === HaltReview.LocalCompany
+                ? t("城内仍有该品牌的企业实体，可能在换址或离场，清算计时尚未开始。", "A local company entity still exists. It may be moving or closing. The countdown has not started.")
+                : stock.haltReview === HaltReview.ConfirmingAbsence && stock.remainingClearanceSamples != null
+                    ? t("正在确认品牌离城，还需 {0} 轮有效采样。", "Confirming the brand's departure. {0} valid samples remaining.", stock.remainingClearanceSamples)
+                    : t("等待有效经营采样，确认品牌离城后开始计时。", "Waiting for a valid business sample to confirm departure before starting the countdown.");
+        return <section className="csm-ticket" aria-label={t("场外清算", "Position liquidation")}>
+            <div className="csm-position">
+                <strong>{t("场外清算暂未开放", "Liquidation not yet available")}</strong>
+                <span>{t("持有 {0} 股", "Holding {0} shares", count(stock.shares))}</span>
+            </div>
+            <div className="csm-status">{reason}</div>
+            <div className="csm-status">{t("达到退市预警后，可自行确认折价清算全部持仓，也可等待复牌。", "Once a delisting warning appears, you can liquidate the entire position at a discount or wait for trading to resume.")}</div>
+            {receiptText && <div className="csm-status" role="status">{receiptText}</div>}
         </section>;
     }
 
