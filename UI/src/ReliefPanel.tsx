@@ -112,10 +112,10 @@ function ReliefTicket({ listingId, offer, format }: { listingId: string; offer?:
                 onChange={event => { setAmount(event.target.value); setMessage(""); }} /></label>
             {amountProblem && <small className="csm-relief-feedback" role="status">{amountProblem}</small>}
             <div className="csm-relief-sources">
-                <div><button type="button" disabled={!canPay(offer.treasury)} onClick={() => pay(true)}>{t("从市财政拨付", "Pay from treasury")}</button>
+                <div><button data-action="fund" type="button" disabled={!canPay(offer.treasury)} onClick={() => pay(true)}>{t("从市财政拨付", "Pay from treasury")}</button>
                     <small>{t("最多 {0}", "Up to {0}", format(offer.treasury))}</small>
                     {!amountProblem && valid && value > offer.treasuryBalance && <small className="csm-relief-feedback">{t("市财政余额不足。", "Insufficient treasury funds.")}</small>}</div>
-                <div><button type="button" disabled={!canPay(offer.investment)} onClick={() => pay(false)}>{t("从投资账户拨付", "Pay from investment account")}</button>
+                <div><button data-action="fund" type="button" disabled={!canPay(offer.investment)} onClick={() => pay(false)}>{t("从投资账户拨付", "Pay from investment account")}</button>
                     <small>{t("最多 {0}", "Up to {0}", format(offer.investment))}</small>
                     {!amountProblem && valid && value > offer.investmentBalance && <small className="csm-relief-feedback">{t("投资账户可划回余额不足。", "Insufficient returnable investment cash.")}</small>}</div>
             </div>

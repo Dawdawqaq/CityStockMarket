@@ -109,11 +109,11 @@ export function MarketIndexPanel({ title, summary, ...overviewProps }: MarketOve
                 ? t("建基进度 · 在岗 {0}/{1} · 营业点 {2}/{3} · 有效利润点 {4}/{5}", "Index setup · Staff {0}/{1} · Locations {2}/{3} · Profit samples {4}/{5}", progress.workers, progress.minWorkers, progress.locations, progress.minLocations, progress.reporting, progress.minReporting)
                 : t("等待首个有效经营样本。", "Waiting for the first valid business sample.")}
         </p>}
-        {summary && <MarketOverview data={summary} {...overviewProps} />}
         <HistoryChart key={range} title={history ? t("月度综指", "Monthly index") : t("近期综指", "Recent index")} points={ready ? data.points : []}
             periodsPerYear={data.periodsPerYear} monthly={history} format={indexValue}
             emptyText={!ready ? t("正在读取综指…", "Reading city index…") : history ? t("等待首个月份结算。", "Waiting for the first monthly settlement.") : t("等待有效经营数据。", "Waiting for valid business data.")}
             controls={<TimeRangeSwitch history={history} change={setHistory} />} />
+        {summary && <MarketOverview data={summary} {...overviewProps} />}
     </section>;
 }
 

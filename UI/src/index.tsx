@@ -438,7 +438,8 @@ function MarketWindow({ close, companyRequest }: { close: () => void; companyReq
                 <button type="button" onClick={() => { setPendingFocus(null); setMapBrand(""); setMapCandidateName(""); }}>{t("返回看板", "Back to market")}</button>
             </div>
         </section>}
-        <section className={`csm-window${redUp ? " csm-red-up" : ""}`} role="dialog" aria-label={marketTitle} style={mapTitle ? { display: "none" } : undefined}>
+        <div className="csm-window-frame">
+        <section className={`csm-window${redUp ? " csm-red-up" : ""}`} data-view={view} role="dialog" aria-label={marketTitle} style={mapTitle ? { display: "none" } : undefined}>
             <header className="csm-header">
                 <h1 title={marketTitle}>{marketTitle}</h1>
                 <div className="csm-balance"><span>{t("可用资金", "Available cash")}</span><strong title={money(cash)}>{displayMoney(cash)}</strong></div>
@@ -516,22 +517,23 @@ function MarketWindow({ close, companyRequest }: { close: () => void; companyReq
                     </div>
                 </aside>
                 <div className="csm-detail">
-                    {warehouse && <WarehouseOverview industry={selectedIndustry} />}
-                    {!portfolio && activeProduct && <ResourceOverview product={activeProduct} data={overview.production.find(item => item.product === activeProduct)} />}
-                    {!warehouse && <>
-                        {selected ? <CompanyDetail key={selected.id} listing={selected} business={businessMix.get(selected.id)}
-                            aliasLimit={snapshot.aliasLimit} hint={snapshot.valuationHint ?? ValuationHint.Band} locate={() => locateBranch(selected.id, false)} locatePending={Boolean(pendingFocus)}
-                            locateFailed={focusError === selected.id}
-                            bars={chart.id === selected.id ? chart.bars : []} /> : <div className="csm-empty">
-                            {portfolio ? t("从行情页选择一家公司即可买入。", "Choose a company on the Market tab to buy shares.") : t("选中一只上市股票可查看走势图。", "Choose a listed stock to view its chart.")}
-                        </div>}
-                        <OrderTicket listing={selected} cash={cash} cashLimit={snapshot.cashLimit} commissionBasisPoints={snapshot.commissionBasisPoints}
+                    <div className="csm-detail-content">
+                        {warehouse && <WarehouseOverview industry={selectedIndustry} />}
+                        {!portfolio && activeProduct && <ResourceOverview product={activeProduct} data={overview.production.find(item => item.product === activeProduct)} />}
+                        {!warehouse && (selected ? <CompanyDetail key={selected.id} listing={selected} business={businessMix.get(selected.id)}
+                                aliasLimit={snapshot.aliasLimit} hint={snapshot.valuationHint ?? ValuationHint.Band} locate={() => locateBranch(selected.id, false)} locatePending={Boolean(pendingFocus)}
+                                locateFailed={focusError === selected.id}
+                                bars={chart.id === selected.id ? chart.bars : []} /> : <div className="csm-empty">
+                                {portfolio ? t("从行情页选择一家公司即可买入。", "Choose a company on the Market tab to buy shares.") : t("选中一只上市股票可查看走势图。", "Choose a listed stock to view its chart.")}
+                            </div>)}
+                    </div>
+                    {!warehouse && <OrderTicket listing={selected} cash={cash} cashLimit={snapshot.cashLimit} commissionBasisPoints={snapshot.commissionBasisPoints}
                             orderLimit={snapshot.orderLimit} positionLimit={snapshot.positionLimit} liquidationRecoveryPercent={snapshot.liquidationRecoveryPercent}
-                            atListingLimit={listings.length >= (snapshot.hardListingLimit ?? 60)} />
-                    </>}
+                            atListingLimit={listings.length >= (snapshot.hardListingLimit ?? 60)} />}
                 </div>
             </div>}
         </section>
+        </div>
         </>
     );
 }
@@ -592,25 +594,32 @@ function TreasuryPanel({ cash, state, dividend, dividendsEnabled }: { cash: numb
             <div className="csm-treasury-metric"><span>{t("投资账户可用资金", "Available investment cash")}</span><strong>{money(cash)}</strong></div>
             <div className="csm-treasury-metric"><span>{t("可划回市财政", "Returnable to treasury")}</span><strong>{wholeMoney(state.returnable)}</strong></div>
         </div>
-        <label className="csm-treasury-field">{t("划转金额（整数）", "Transfer amount (whole currency)")}<input type="text" inputMode="numeric" maxLength={String(state.max).length} value={amount} disabled={pending !== 0}
-                onChange={event => { setAmount(event.target.value); setMessage(""); }} />
-        </label>
-        <div className="csm-treasury-actions">
-            <div>
-                <button type="button" onClick={() => transfer(true)} disabled={!valid || pending !== 0 || value > maxDeposit}>{t("从国库划入", "Transfer from treasury")}</button>
-                <small>{t("最多 {0}", "Up to {0}", wholeMoney(maxDeposit))}</small>
+        <div className="csm-transfer-grid">
+            <div className="csm-transfer-form">
+                <label className="csm-treasury-field">{t("划转金额（整数）", "Transfer amount (whole currency)")}<input type="text" inputMode="numeric" maxLength={String(state.max).length} value={amount} disabled={pending !== 0}
+                        onChange={event => { setAmount(event.target.value); setMessage(""); }} />
+                </label>
+                <div className="csm-treasury-actions">
+                    <div>
+                        <button data-action="deposit" type="button" onClick={() => transfer(true)} disabled={!valid || pending !== 0 || value > maxDeposit}>{t("从国库划入", "Transfer from treasury")}</button>
+                        <small>{t("最多 {0}", "Up to {0}", wholeMoney(maxDeposit))}</small>
+                    </div>
+                    <div>
+                        <button data-action="return" type="button" onClick={() => transfer(false)} disabled={!valid || pending !== 0 || value > maxReturn}>{t("划回国库", "Return to treasury")}</button>
+                        <small>{t("最多 {0}", "Up to {0}", wholeMoney(maxReturn))}</small>
+                    </div>
+                </div>
+                <p className="csm-treasury-note">{t("可划回金额来自可用现金。持仓要卖出结算后才能划回，旧版赠送本金保留在投资账户。", "Only eligible cash can be returned. Sell shares to settle them into cash. Legacy starting funds stay in the investment account.")}</p>
+                <div className="csm-status" role="status">{pending ? t("正在划转…", "Transferring…") : message || (amount && !valid ? t("请输入有效的整数金额。", "Enter a valid whole amount.") : "")}</div>
             </div>
-            <div>
-                <button type="button" onClick={() => transfer(false)} disabled={!valid || pending !== 0 || value > maxReturn}>{t("划回国库", "Return to treasury")}</button>
-                <small>{t("最多 {0}", "Up to {0}", wholeMoney(maxReturn))}</small>
+            <div className="csm-transfer-history">
+                <section className="csm-account-receipt" aria-label={t("最近一次资金划转", "Last transfer")}>
+                    <h3>{t("最近一次资金划转", "Last transfer")}</h3>
+                    <div role="status">{transferResult || t("本会话尚未划转", "No transfers this session")}</div>
+                </section>
+                <DividendReceipt dividend={dividend} enabled={dividendsEnabled} />
             </div>
         </div>
-        <p className="csm-treasury-note">{t("可划回金额来自可用现金。持仓要卖出结算后才能划回，旧版赠送本金保留在投资账户。", "Only eligible cash can be returned. Sell shares to settle them into cash. Legacy starting funds stay in the investment account.")}</p>
-        <div className="csm-status" role="status">{pending ? t("正在划转…", "Transferring…") : message || (amount && !valid ? t("请输入有效的整数金额。", "Enter a valid whole amount.") : "")}</div>
-        {transferResult && <section className="csm-account-receipt" aria-label={t("最近一次资金划转", "Last transfer")}>
-            <h3>{t("最近一次资金划转", "Last transfer")}</h3><div role="status">{transferResult}</div>
-        </section>}
-        <DividendReceipt dividend={dividend} enabled={dividendsEnabled} />
     </section>;
 }
 
@@ -795,13 +804,15 @@ function CompanyDetail({ listing, bars, business, aliasLimit, hint, locate, loca
                     <div className="csm-company-heading">
                         <h2>{listing.name}</h2>
                         {listing.ticker > 0 && <span className="csm-stock-code">{listing.ticker}</span>}
+                    </div>
+                    {listing.alias && listing.gameName !== listing.name && <small className="csm-game-name">{listing.gameName}</small>}
+                    <div className="csm-company-context">
+                        <div className="csm-sector"><i className="csm-dot" style={{ backgroundColor: sector.color }} />{classification}</div>
                         <div className="csm-company-actions">
                             <button type="button" aria-expanded={editingAlias} onClick={() => { setAliasDraft(listing.alias ?? ""); setEditingAlias(open => !open); }}>{t("修改名称", "Rename")}</button>
                             <button type="button" onClick={locate} disabled={locatePending}>{t("地图定位", "Locate")}</button>
                         </div>
                     </div>
-                    {listing.alias && listing.gameName !== listing.name && <small className="csm-game-name">{listing.gameName}</small>}
-                    <div className="csm-sector"><i className="csm-dot" style={{ backgroundColor: sector.color }} />{classification}</div>
                     {business && <BusinessBreakdown main={listing.sector} business={business} expanded={businessOpen}
                         toggle={() => setBusinessOpen(open => !open)} />}
                     {locateFailed && <small className="csm-location-status">{t("暂无可定位的营业点", "No locations available")}</small>}
@@ -974,7 +985,7 @@ function OrderTicket({ listing, cash, cashLimit, commissionBasisPoints, orderLim
                     <small>{t("预计到账 {0} · 佣金 {1}", "Est. proceeds {0} · Fee {1}", money(proceeds), money(fee))}</small>
                     <small className={direction(change)}>{t("清算盈亏 {0}", "P/L on liquidation {0}", signedMoney(change))}</small>
                 </div>
-                <button className="csm-submit" type="button" disabled={Boolean(pending) || unavailable}
+                <button className="csm-submit" data-action="liquidate" type="button" disabled={Boolean(pending) || unavailable}
                     onClick={() => submit("L", stock.shares)}>{t("确认清算全部持仓", "Confirm full liquidation")}</button>
             </div>
             <div className="csm-status" role="status">{receiptText || (unavailable
@@ -1010,8 +1021,8 @@ function OrderTicket({ listing, cash, cashLimit, commissionBasisPoints, orderLim
             </div>
             <div className="csm-order">
                 <div className="csm-order-side">
-                    <button type="button" aria-pressed={buy} disabled={Boolean(pending)} onClick={() => changeSide(true)}>{t("买入", "Buy")}</button>
-                    <button type="button" aria-pressed={!buy} disabled={Boolean(pending)} onClick={() => changeSide(false)}>{t("卖出", "Sell")}</button>
+                    <button data-side="buy" type="button" aria-pressed={buy} disabled={Boolean(pending)} onClick={() => changeSide(true)}>{t("买入", "Buy")}</button>
+                    <button data-side="sell" type="button" aria-pressed={!buy} disabled={Boolean(pending)} onClick={() => changeSide(false)}>{t("卖出", "Sell")}</button>
                 </div>
                 <label>{t("股数", "Shares")}<input type="text" inputMode="numeric" maxLength={String(orderLimit).length} value={quantity}
                     disabled={Boolean(pending)} onChange={event => {
@@ -1026,14 +1037,14 @@ function OrderTicket({ listing, cash, cashLimit, commissionBasisPoints, orderLim
                     </div>
                     {valid && stock.active && <small className="csm-order-fee">{`${buy ? t("含佣金", "Incl. fee") : t("扣佣金", "Less fee")}\u00a0${money(commission)}`}</small>}
                 </div>
-                <button className="csm-submit" type="button" disabled={Boolean(problem || pending)} onClick={placeOrder}>{pending ? t("等待回执", "Waiting for receipt") : t("确认{0}", "Confirm {0}", buy ? t("买入", "Buy") : t("卖出", "Sell"))}</button>
+                <button className="csm-submit" data-action={buy ? "buy" : "sell"} type="button" disabled={Boolean(problem || pending)} onClick={placeOrder}>{pending ? t("等待回执", "Waiting for receipt") : t("确认{0}", "Confirm {0}", buy ? t("买入", "Buy") : t("卖出", "Sell"))}</button>
             </div>
             <div className="csm-allocations" role="group" aria-label={buy ? t("按可用资金买入", "Buy with available cash") : t("按当前持仓卖出", "Sell current holdings")}>
                 {allocations.map(value => <button key={value} type="button" aria-pressed={allocation === value} disabled={Boolean(pending) || !stock.active}
                     onClick={() => { setAllocation(value); setFeedback(""); }}>{value === 100 ? t("全仓", "All") : `${value}%`}</button>)}
                 {allocationNote && <small>{allocationNote}</small>}
             </div>
-            <div className="csm-status" role="status">{receiptText || problem}</div>
+            {(receiptText || problem) && <div className="csm-status" role="status">{receiptText || problem}</div>}
             {feedback && problem && <div className="csm-status">{problem}</div>}
         </div>
     );
