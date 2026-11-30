@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { bindValue, trigger, useValue } from "cs2/api";
+import { Tooltip } from "cs2/ui";
 import { useMarketText } from "./i18n";
 import { bindJsonValue, useJsonValue } from "./jsonBinding";
 
@@ -10,6 +11,8 @@ interface Candidate {
     product: string;
     workers: number;
     locations: number;
+    capacity: number;
+    margin?: number;
     suggested: number;
     minimum: number;
     maximum: number;
@@ -32,6 +35,10 @@ interface Props {
     sectors: readonly { name: string; color: string }[];
     formatPrice: (cents: number) => string;
     getProductName: (key: string) => string;
+    aliasLimit: number;
+    locate: (id: string, name: string) => void;
+    locatingId?: string;
+    focusError: string;
 }
 
 function priceInCents(value: string): number {
@@ -39,19 +46,22 @@ function priceInCents(value: string): number {
     return parts ? Number(parts[1]) * 100 + Number((parts[2] ?? "").padEnd(2, "0")) : 0;
 }
 
-export function IpoPanel({ sectors, formatPrice, getProductName }: Props) {
+export function IpoPanel({ sectors, formatPrice, getProductName, aliasLimit, locate, locatingId, focusError }: Props) {
     const t = useMarketText();
     const queue = useJsonValue(queueBinding);
     const receipt = useValue(receiptBinding);
     const [selectedId, setSelectedId] = useState("");
     const [draft, setDraft] = useState<{ value: string; suggestion: number } | null>(null);
     const [feedback, setFeedback] = useState("");
+    const [aliases, setAliases] = useState<ReadonlyMap<string, string>>(() => new Map());
+    const [editingName, setEditingName] = useState(false);
     const [pending, setPending] = useState(0);
     const inFlight = useRef(0);
     const candidate = queue.rows.find(row => row.id === selectedId) ?? queue.rows[0];
 
     useEffect(() => {
         setDraft(null);
+        setEditingName(false);
     }, [candidate?.id]);
     useEffect(() => {
         if (!pending) return;
@@ -70,12 +80,13 @@ export function IpoPanel({ sectors, formatPrice, getProductName }: Props) {
         return () => window.clearTimeout(timer);
     }, [pending, receipt, t]);
 
+    const alias = candidate ? aliases.get(candidate.id) ?? "" : "";
     const suggested = candidate?.suggested ?? 0;
     const input = draft?.value ?? (suggested > 0 ? (suggested / 100).toFixed(2) : "");
     const price = priceInCents(input);
     const block = !candidate ? "" : !queue.openSlots
         ? t("交易所已无可用席位。", "No open exchange seats.")
-        : candidate.sectorFull ? t("该板块的配额已满。", "This sector has reached its quota.")
+        : candidate.sectorFull ? t("细分均衡下该板块的配额已满。可等席位释放，或在「交易所 → 新股选取模式」切到规模优先，等下一轮采样生效。", "This sector is full under Balanced. Wait for a seat, or switch Listing selection to Workforce first and wait for the next sample.")
         : !suggested ? t("等待有效利润样本。", "Waiting for a valid profit sample.")
         : draft && draft.suggestion !== suggested ? t("建议价已更新，请重新输入或采用建议价。", "The suggested price changed. Re-enter the price or use the new suggestion.")
         : price < candidate.minimum || price > candidate.maximum ? t("请输入区间内的发行价，最多两位小数。", "Enter a price within the range, with up to two decimals.") : "";
@@ -86,7 +97,7 @@ export function IpoPanel({ sectors, formatPrice, getProductName }: Props) {
         inFlight.current = request;
         setPending(request);
         setFeedback("");
-        trigger(group, "approveIpo", candidate.id, suggested, price, request);
+        trigger(group, "approveIpo", candidate.id, suggested, price, `${request}|${alias}`);
     }
 
     return <div className="csm-body csm-ipo">
@@ -98,7 +109,7 @@ export function IpoPanel({ sectors, formatPrice, getProductName }: Props) {
             <div className="csm-list-scroll">
                 {queue.rows.map(row => <button className="csm-row csm-stock csm-ipo-row" type="button" key={row.id}
                     aria-pressed={row.id === candidate?.id} disabled={Boolean(pending)} onClick={() => { setSelectedId(row.id); setDraft(null); setFeedback(""); }}>
-                    <span className="csm-brand"><i className="csm-dot" style={{ backgroundColor: sectors[row.sector]?.color }} />{row.name}</span>
+                    <span className="csm-brand"><i className="csm-dot" style={{ backgroundColor: sectors[row.sector]?.color }} />{aliases.get(row.id)?.trim() || row.name}</span>
                     <span>{row.suggested ? formatPrice(row.suggested) : "—"}</span>
                 </button>)}
                 {!queue.rows.length && <div className="csm-ipo-empty">{queue.sampled
@@ -108,18 +119,37 @@ export function IpoPanel({ sectors, formatPrice, getProductName }: Props) {
         </aside>
         <section className="csm-treasury csm-ipo-detail">
             {candidate && <>
-                <h2>{candidate.name}</h2>
+                <div className="csm-ipo-heading">
+                    <h2>{alias.trim() || candidate.name}</h2>
+                    <div className="csm-company-actions">
+                        <button type="button" disabled={Boolean(pending)} onClick={() => setEditingName(current => !current)}>{t("修改名称", "Change name")}</button>
+                        <button type="button" disabled={Boolean(locatingId)} onClick={() => locate(candidate.id, alias.trim() || candidate.name)}>{t("地图定位", "Locate on map")}</button>
+                    </div>
+                </div>
+                {alias.trim() && <div className="csm-treasury-note">{candidate.name}</div>}
+                {editingName && <label className="csm-alias-form">
+                    <input type="text" aria-label={t("上市名称", "Listing name")} placeholder={candidate.name}
+                        maxLength={aliasLimit} disabled={Boolean(pending)} value={alias} onChange={event => {
+                            const value = event.target.value;
+                            setAliases(current => new Map(current).set(candidate.id, value));
+                        }} />
+                    <small>{t("批准时保存为股市名称，留空使用游戏名称。", "Saved as the market name on approval. Leave blank to use the game name.")}</small>
+                </label>}
+                {focusError === candidate.id && <div className="csm-status">{t("暂无可定位的营业点。", "No locations available to focus.")}</div>}
                 <div className="csm-treasury-note">{[sectors[candidate.sector]?.name, candidate.product && getProductName(candidate.product)].filter(Boolean).join(" · ")}</div>
                 <div className="csm-treasury-balances">
                     <div className="csm-treasury-metric"><span>{t("营业点", "Locations")}</span><strong>{candidate.locations}</strong></div>
-                    <div className="csm-treasury-metric"><span>{t("在岗人数", "Employees")}</span><strong>{candidate.workers.toLocaleString()}</strong></div>
+                    <div className="csm-treasury-metric"><span>{t("在岗／岗位", "Staff / jobs")}</span><strong>{`${candidate.workers.toLocaleString()} / ${candidate.capacity.toLocaleString()}`}</strong></div>
+                    <div className="csm-treasury-metric"><span>{t("利润率", "Profit margin")}</span><strong>{candidate.margin == null ? "—" : `${(candidate.margin * 100).toFixed(1)}%`}</strong></div>
                     <div className="csm-treasury-metric"><span>{t("建议发行价", "Suggested issue price")}</span><strong>{suggested ? formatPrice(suggested) : "—"}</strong></div>
                 </div>
                 <label className="csm-treasury-field">{t("发行价", "Issue price")}
                     <input value={input} type="text" inputMode="decimal" maxLength={7} disabled={Boolean(pending) || !suggested}
                         onChange={event => setDraft({ value: event.target.value, suggestion: suggested })} />
                 </label>
-                {suggested > 0 && <div className="csm-treasury-note">{t("允许区间 {0} 至 {1}", "Allowed range {0} to {1}", formatPrice(candidate.minimum), formatPrice(candidate.maximum))}</div>}
+                {suggested > 0 && <Tooltip tooltip={t("建议价基于营业点、用工、利润率和税率。发行价可在建议价上下 10% 内调整，并受全市股价上下限约束。", "The suggestion uses locations, staffing, profit margin and tax. The issue price may vary by 10% either way, within exchange price limits.")}>
+                    <div className="csm-treasury-note">{t("允许区间 {0} 至 {1}", "Allowed range {0} to {1}", formatPrice(candidate.minimum), formatPrice(candidate.maximum))}</div>
+                </Tooltip>}
                 <div className="csm-treasury-actions">
                     <div><button className="csm-secondary" type="button" disabled={Boolean(pending) || !suggested || !draft} onClick={() => setDraft(null)}>{t("采用建议价", "Use suggested price")}</button></div>
                     <div><button className="csm-submit" type="button" disabled={!queue.manual || Boolean(pending) || Boolean(block)} onClick={approve}>

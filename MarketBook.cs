@@ -321,14 +321,21 @@ namespace CityStockMarket
 
         internal bool TrySetAlias(string id, string value)
         {
-            if (value == null || value.Length > AliasLimit) return false;
             Listing listing = Listings.Find(item => item.Id == id);
-            if (listing == null) return false;
+            if (listing == null || !TryNormalizeAlias(value, out string alias)) return false;
+            listing.Alias = alias;
+            return true;
+        }
+
+        internal static bool TryNormalizeAlias(string value, out string alias)
+        {
+            alias = string.Empty;
+            if (value == null || value.Length > AliasLimit) return false;
             foreach (char character in value)
             {
                 if (char.IsControl(character)) return false;
             }
-            listing.Alias = value.Trim();
+            alias = value.Trim();
             return true;
         }
 

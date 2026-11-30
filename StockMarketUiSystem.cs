@@ -109,7 +109,7 @@ namespace CityStockMarket
             AddBinding(overview = BindJson("overview", ReadOverview));
             AddBinding(ipoQueue = BindJson("ipoQueue", market.ReadIpoQueue));
             AddBinding(ipoStatus = new ValueBinding<string>(Group, "ipoStatus", string.Empty));
-            AddBinding(new TriggerBinding<string, int, int, int>(Group, "approveIpo", OnApproveIpo));
+            AddBinding(new TriggerBinding<string, int, int, string>(Group, "approveIpo", OnApproveIpo));
             AddBinding(businessDetail = BindJson("businessDetail", ReadBusinessDetail));
             AddBinding(news = BindJson("news", ReadNews));
             AddBinding(branchFocus = BindJson("branchFocus", ReadBranchFocus));
@@ -397,9 +397,11 @@ namespace CityStockMarket
                 .Select(point => new[] { point.Month, point.Value })
         };
 
-        private void OnApproveIpo(string id, int suggested, int issuePrice, int request)
+        private void OnApproveIpo(string id, int suggested, int issuePrice, string order)
         {
-            string receipt = market.ApproveIpo(id, suggested, issuePrice);
+            int separator = order?.IndexOf('|') ?? -1;
+            if (separator <= 0 || !int.TryParse(order.Substring(0, separator), out int request)) return;
+            string receipt = market.ApproveIpo(id, suggested, issuePrice, order.Substring(separator + 1));
             ipoQueue.Update();
             snapshot.Update();
             ipoStatus.Update($"{request}|{receipt}");

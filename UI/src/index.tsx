@@ -363,10 +363,12 @@ function MarketWindow({ close, companyRequest }: { close: () => void; companyReq
         setSelection(id);
     }, [companyRequest, listings]);
     const [sort, setSort] = useState<MarketSort | null>(null);
-    const [pendingFocus, setPendingFocus] = useState<{ id: string; request: number } | null>(null);
+    const [pendingFocus, setPendingFocus] = useState<{ id: string; request: number; candidateName?: string } | null>(null);
     const [mapBrand, setMapBrand] = useState("");
+    const [mapCandidateName, setMapCandidateName] = useState("");
     const [focusError, setFocusError] = useState("");
     const mapListing = listings.find(item => item.id === mapBrand);
+    const mapTitle = mapListing?.name ?? mapCandidateName;
     const portfolio = view === "portfolio";
     const treasury = view === "treasury";
     const indexView = view === "index";
@@ -390,6 +392,7 @@ function MarketWindow({ close, companyRequest }: { close: () => void; companyReq
         if (!pendingFocus || branchFocus.request !== pendingFocus.request) return;
         if (branchFocus.succeeded) {
             setMapBrand(pendingFocus.id);
+            setMapCandidateName(pendingFocus.candidateName ?? "");
             setFocusError("");
         } else {
             setFocusError(pendingFocus.id);
@@ -419,23 +422,23 @@ function MarketWindow({ close, companyRequest }: { close: () => void; companyReq
         setSelection("");
     }
 
-    function locateBranch(id: string, cycle: boolean) {
+    function locateBranch(id: string, cycle: boolean, candidateName?: string) {
         const request = ++branchRequest;
-        setPendingFocus({ id, request });
+        setPendingFocus({ id, request, candidateName });
         trigger(marketGroup, "focusBranch", id, request, cycle);
     }
 
     return (
         <>
-        {mapListing && <section className="csm-window csm-map-preview" role="dialog" aria-label={t("营业点定位", "Locate a business")}>
-            <strong>{mapListing.name} <span className="csm-stock-code">{mapListing.ticker}</span></strong>
+        {mapTitle && <section className="csm-window csm-map-preview" role="dialog" aria-label={t("营业点定位", "Locate a business")}>
+            <strong>{mapTitle}{mapListing && <span className="csm-stock-code"> {mapListing.ticker}</span>}</strong>
             <small>{focusError === mapBrand ? t("暂无可定位的营业点", "No locations available") : t("营业点 {0} / {1}", "Location {0} / {1}", branchFocus.position, branchFocus.count)}</small>
             <div className="csm-map-actions">
-                <button type="button" disabled={Boolean(pendingFocus)} onClick={() => locateBranch(mapBrand, true)}>{t("下一处", "Next location")}</button>
-                <button type="button" onClick={() => { setPendingFocus(null); setMapBrand(""); }}>{t("返回看板", "Back to market")}</button>
+                <button type="button" disabled={Boolean(pendingFocus)} onClick={() => locateBranch(mapBrand, true, mapCandidateName)}>{t("下一处", "Next location")}</button>
+                <button type="button" onClick={() => { setPendingFocus(null); setMapBrand(""); setMapCandidateName(""); }}>{t("返回看板", "Back to market")}</button>
             </div>
         </section>}
-        <section className={`csm-window${redUp ? " csm-red-up" : ""}`} role="dialog" aria-label={marketTitle} style={mapListing ? { display: "none" } : undefined}>
+        <section className={`csm-window${redUp ? " csm-red-up" : ""}`} role="dialog" aria-label={marketTitle} style={mapTitle ? { display: "none" } : undefined}>
             <header className="csm-header">
                 <h1 title={marketTitle}>{marketTitle}</h1>
                 <div className="csm-balance"><span>{t("可用资金", "Available cash")}</span><strong title={money(cash)}>{displayMoney(cash)}</strong></div>
@@ -451,7 +454,8 @@ function MarketWindow({ close, companyRequest }: { close: () => void; companyReq
             {settingsPending && <div className="csm-settings-pending" role="status">{t("市场规则将在下一轮经营采样后生效。暂停时请恢复模拟。", "Market settings apply after the next business sample. Resume simulation if paused.")}</div>}
             {showNewsTicker && <NewsTicker key={`${presentation.locale}:${snapshot.valuationHint}`} cityName={cityName} openListing={openNewsListing} />}
             {portfolio && <PortfolioSummary cash={cash} holdings={filtered} />}
-            {ipoView ? <IpoPanel sectors={sectors} formatPrice={money} getProductName={key => productLabel(t, translate, key)} /> : indexView ? <MarketIndexPanel title={indexTitle} summary={overview.marketSummary} sectors={sectors}
+            {ipoView ? <IpoPanel sectors={sectors} formatPrice={money} getProductName={key => productLabel(t, translate, key)}
+                aliasLimit={snapshot.aliasLimit} locate={(id, name) => locateBranch(id, false, name)} locatingId={pendingFocus?.id} focusError={focusError} /> : indexView ? <MarketIndexPanel title={indexTitle} summary={overview.marketSummary} sectors={sectors}
                 formatCash={wholeMoney} formatCompactCash={displayWholeMoney} openListing={openNewsListing}
                 openIndustry={openIndustry} getProductName={key => productLabel(t, translate, key)} /> : treasury
                 ? <TreasuryPanel cash={cash} state={snapshot.treasury} dividend={snapshot.dividend} dividendsEnabled={snapshot.dividendsEnabled !== false} /> : <div className="csm-body">

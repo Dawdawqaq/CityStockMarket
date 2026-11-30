@@ -510,7 +510,7 @@ namespace CityStockMarket
                 sites.Clear();
             foreach (var branch in branchResults)
             {
-                if (!candidateIds.TryGetValue(branch.Key.Brand, out string id) || !listedById.ContainsKey(id)) continue;
+                if (!candidateIds.TryGetValue(branch.Key.Brand, out string id) || !CanLocateBranch(id)) continue;
                 if (!branchSites.TryGetValue(id, out var sites))
                     branchSites[id] = sites = new List<(Entity, BranchSize)>();
                 sites.Add((branch.Key.Building, branch.Value));
@@ -531,7 +531,7 @@ namespace CityStockMarket
         {
             position = 0;
             count = 0;
-            if (!branchSites.TryGetValue(id, out var sites) || sites.Count == 0) return Entity.Null;
+            if (!CanLocateBranch(id) || !branchSites.TryGetValue(id, out var sites) || sites.Count == 0) return Entity.Null;
 
             Entity next = Entity.Null;
             Entity first = Entity.Null;

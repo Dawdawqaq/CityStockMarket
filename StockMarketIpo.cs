@@ -35,18 +35,20 @@ namespace CityStockMarket
         private object ReadIpoCandidate(KeyValuePair<string, MarketCandidate> pair, int[] sectorCounts)
         {
             MarketCandidate candidate = pair.Value;
-            int suggested = EstimateListing(candidate.Statistics)?.FairPrice ?? 0;
+            var estimate = EstimateListing(candidate.Statistics);
+            int suggested = estimate?.FairPrice ?? 0;
             var range = suggested > 0 ? MarketAdmission.IssuePriceBand(suggested) : (Minimum: 0, Maximum: 0);
             return new
             {
                 id = pair.Key, name = GetBrandDisplayName(candidate.Brand, pair.Key),
                 sector = (int)candidate.Sector, product = candidate.Product, workers = candidate.Statistics.Workers,
-                locations = candidate.Statistics.Locations, suggested, minimum = range.Minimum, maximum = range.Maximum,
+                locations = candidate.Statistics.Locations, capacity = candidate.Statistics.Capacity, margin = estimate?.Margin,
+                suggested, minimum = range.Minimum, maximum = range.Maximum,
                 sectorFull = IpoSectorFull(candidate.Sector, sectorCounts)
             };
         }
 
-        internal string ApproveIpo(string id, int expectedSuggestion, int price)
+        internal string ApproveIpo(string id, int expectedSuggestion, int price, string requestedAlias = "")
         {
             if (Settings.ApprovalMode != IpoApprovalMode.Manual)
                 return MarketText.Get("手动 IPO 审批当前未启用。", "Manual IPO approval is currently disabled.");
@@ -66,7 +68,11 @@ namespace CityStockMarket
             if (price < range.Minimum || price > range.Maximum)
                 return MarketText.Get("发行价超出允许区间。", "The issue price is outside the allowed range.");
 
+            if (!MarketBook.TryNormalizeAlias(requestedAlias, out string alias))
+                return MarketText.Get("上市名称过长或包含无效字符。", "The listing name is too long or contains invalid characters.");
+
             Listing listing = AdmitBrand(id, candidate, price);
+            listing.Alias = alias;
             GetIndustry(listing.Sector, SectorTotal).ListedBrands++;
             GetIndustry(listing.Sector, listing.Product).ListedBrands++;
             News.PublishEvent("ipo", listing.Id,
@@ -93,6 +99,9 @@ namespace CityStockMarket
 
         private bool IpoSectorFull(Sector sector, int[] counts) => Settings.Admission.Mode == SelectionMode.Balanced &&
             counts[(int)sector] >= MarketAdmission.Quotas(Settings.Admission.Capacity)[(int)sector];
+
+        private bool CanLocateBranch(string id) => listedById.ContainsKey(id) ||
+            (Settings.ApprovalMode == IpoApprovalMode.Manual && candidates.TryGetValue(id, out var candidate) && MeetsIpoThreshold(candidate));
 
         private bool MeetsIpoThreshold(MarketCandidate candidate) => candidate.Sector != Sector.Storage &&
             MarketAdmission.IsEligible(Settings.Admission.Threshold, candidate.Statistics.Workers, candidate.Statistics.Locations);

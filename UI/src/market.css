@@ -502,3 +502,7 @@
 .csm-ipo-row .csm-brand { flex: 1 1 auto; min-width: 0; }
 .csm-ipo-row > span:last-child { flex: 0 0 auto; margin-left: 8rem; }
 .csm-ipo-detail { margin-left: 8rem; border-radius: 8rem; background-color: var(--csm-section-header); }
+
+.csm-ipo-heading { display: flex; align-items: center; flex-wrap: wrap; }
+.csm-ipo-heading h2 { margin-right: 8rem; }
+.csm-ipo-detail .csm-alias-form small { color: var(--csm-muted); }
