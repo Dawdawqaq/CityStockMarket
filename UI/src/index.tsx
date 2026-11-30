@@ -10,6 +10,7 @@ import { FloatingButton, Tooltip } from "cs2/ui";
 import { BusinessChart } from "./BusinessChart";
 import { MarketIndexPanel, MonthlyStockChart, TimeRangeSwitch, labelMonth, type MarketSummary } from "./GrowthChart";
 import { ReliefPanel } from "./ReliefPanel";
+import { IpoPanel } from "./IpoPanel";
 import { NewsTicker } from "./NewsTicker";
 import candlesIcon from "./CityStockMarketCandles.png";
 import "./market.css";
@@ -95,6 +96,7 @@ interface Overview {
     localBrands: number;
     listingLimit: number;
     ipoThreshold: number;
+    manualIpo?: boolean;
     selectionMode: number;
     quotas: number[];
     marketSummary?: MarketSummary;
@@ -344,8 +346,8 @@ function MarketWindow({ close, companyRequest }: { close: () => void; companyReq
     const { cash, listings } = snapshot;
     const { industries, sampled, localBrands, listingLimit, ipoThreshold, selectionMode, quotas } = overview;
     const businessMix = useMemo(() => getBusinessMix(overview.businesses), [overview.businesses]);
-    const [manualView, setView] = useState<"market" | "portfolio" | "treasury" | "index" | null>(null);
-    const view = manualView ?? (presentation.view === 1 ? "index" : presentation.view === 2 ? "portfolio" : "market");
+    const [manualView, setView] = useState<"market" | "portfolio" | "treasury" | "index" | "ipo" | null>(null);
+    const view = manualView === "ipo" && !overview.manualIpo ? "market" : manualView ?? (presentation.view === 1 ? "index" : presentation.view === 2 ? "portfolio" : "market");
     const [sector, setSector] = useState(-1);
     const [product, setProduct] = useState<string | null>(null);
     const [selection, setSelection] = useState("");
@@ -368,6 +370,7 @@ function MarketWindow({ close, companyRequest }: { close: () => void; companyReq
     const portfolio = view === "portfolio";
     const treasury = view === "treasury";
     const indexView = view === "index";
+    const ipoView = view === "ipo";
     const warehouse = !portfolio && sectors[sector]?.canList === false;
     const sectorIndustries = portfolio || sector < 0 ? [] : industries.filter(item => item.sector === sector && item.product !== "*");
     const activeProduct = sectorIndustries.some(item => item.product === product) ? product : null;
@@ -381,7 +384,7 @@ function MarketWindow({ close, companyRequest }: { close: () => void; companyReq
     const listingHint = t("新增上市目标上限 {0} 只。非仓储品牌须{1}。{2}已有股票保留。", "Target for new listings: {0}. Brands outside warehousing need {1}. {2} Existing listings are retained.", listingLimit, thresholdHint, selectionHint);
     // 从筛选结果确定详情对象，防止行情排名变化时切换交易标的。
     const selected = filtered.find(item => item.id === selection) ?? filtered[0];
-    const selectedId = treasury || indexView ? "" : selected?.id ?? "";
+    const selectedId = treasury || indexView || ipoView ? "" : selected?.id ?? "";
     useEffect(() => { trigger(marketGroup, "selectChart", selectedId); }, [selectedId]);
     useEffect(() => {
         if (!pendingFocus || branchFocus.request !== pendingFocus.request) return;
@@ -443,11 +446,12 @@ function MarketWindow({ close, companyRequest }: { close: () => void; companyReq
                 <button type="button" aria-pressed={indexView} onClick={() => setView("index")}>{t("综指", "Index")}</button>
                 <button type="button" aria-pressed={portfolio} onClick={() => setView("portfolio")}>{t("持仓", "Portfolio")}</button>
                 <button type="button" aria-pressed={treasury} onClick={() => setView("treasury")}>{t("资金划转", "Transfers")}</button>
+                {overview.manualIpo && <button type="button" aria-pressed={ipoView} onClick={() => setView("ipo")}>{t("IPO 审批", "IPO approvals")}</button>}
             </nav>
             {settingsPending && <div className="csm-settings-pending" role="status">{t("市场规则将在下一轮经营采样后生效。暂停时请恢复模拟。", "Market settings apply after the next business sample. Resume simulation if paused.")}</div>}
             {showNewsTicker && <NewsTicker key={`${presentation.locale}:${snapshot.valuationHint}`} cityName={cityName} openListing={openNewsListing} />}
             {portfolio && <PortfolioSummary cash={cash} holdings={filtered} />}
-            {indexView ? <MarketIndexPanel title={indexTitle} summary={overview.marketSummary} sectors={sectors}
+            {ipoView ? <IpoPanel sectors={sectors} formatPrice={money} getProductName={key => productLabel(t, translate, key)} /> : indexView ? <MarketIndexPanel title={indexTitle} summary={overview.marketSummary} sectors={sectors}
                 formatCash={wholeMoney} formatCompactCash={displayWholeMoney} openListing={openNewsListing}
                 openIndustry={openIndustry} getProductName={key => productLabel(t, translate, key)} /> : treasury
                 ? <TreasuryPanel cash={cash} state={snapshot.treasury} dividend={snapshot.dividend} dividendsEnabled={snapshot.dividendsEnabled !== false} /> : <div className="csm-body">

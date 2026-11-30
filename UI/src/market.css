@@ -493,3 +493,12 @@
     color: var(--csm-muted);
     font-size: 12rem;
 }
+
+.csm-ipo .csm-list { width: 39%; flex: 0 0 39%; }
+.csm-ipo-queue-header { display: flex; flex-direction: column; padding: 12rem; background-color: var(--csm-section-header); }
+.csm-ipo-queue-header span, .csm-ipo-empty { color: var(--csm-muted); font-size: 13rem; padding-top: 5rem; }
+.csm-ipo-empty { padding: 12rem; }
+.csm-ipo-row { display: flex; justify-content: space-between; align-items: center; }
+.csm-ipo-row .csm-brand { flex: 1 1 auto; min-width: 0; }
+.csm-ipo-row > span:last-child { flex: 0 0 auto; margin-left: 8rem; }
+.csm-ipo-detail { margin-left: 8rem; border-radius: 8rem; background-color: var(--csm-section-header); }

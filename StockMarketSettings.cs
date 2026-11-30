@@ -70,6 +70,9 @@ namespace CityStockMarket
         public IpoThreshold IpoThreshold { get; set; }
 
         [SettingsUISection(ExchangeTab, ExchangeTab)]
+        public IpoApprovalMode IpoApproval { get; set; }
+
+        [SettingsUISection(ExchangeTab, ExchangeTab)]
         public SelectionMode SelectionMode { get; set; }
 
         [SettingsUISection(ExchangeTab, ExchangeTab)]
@@ -154,6 +157,7 @@ namespace CityStockMarket
             ExchangeTitleSuffix = IndexTitleSuffix = string.Empty;
             ListingCapacity = ListingCapacity.Fifty;
             IpoThreshold = IpoThreshold.Standard;
+            IpoApproval = IpoApprovalMode.Automatic;
             SelectionMode = SelectionMode.Balanced;
             EnableDividends = true;
             SandboxStartingPool = MarketBook.DefaultSandboxPool;
@@ -228,6 +232,9 @@ namespace CityStockMarket
                 : "\nExisting cooldowns end according to the duration set when funding was paid.");
             Option(nameof(StockMarketSettings.ListingCapacity), "上市容量", "Listing capacity", "新股上市的目标上限，已有股票继续保留。", "Target for new listings. Existing stocks are retained.");
             Option(nameof(StockMarketSettings.IpoThreshold), "新股上市门槛", "IPO threshold", "新股必须有在岗人员。该门槛仅影响后续上市。", "A new listing must have active employees. Applies to future listings.");
+            Option(nameof(StockMarketSettings.IpoApproval), "IPO 审批方式", "IPO approval",
+                "下一轮经营采样后生效。自动由系统选股和定价，手动在股市看板的 IPO 页逐家批准并设定发行价。切换仅影响后续上市。",
+                "Applies after the next business sample. Automatic selects and prices stocks. Manual lets you approve and price each IPO in the market panel. Only future listings are affected.");
             Option(nameof(StockMarketSettings.SelectionMode), "新股选取模式", "Listing selection", "按细分行业补足配额，或优先录取在岗人数最多的品牌。", "Fill industry quotas by subsector, or prioritize brands by workforce.");
             Option(nameof(StockMarketSettings.EnableDividends), "盈利股月度分红", "Monthly dividends from profitable stocks", "跨月后按首份有效经营快照和当时的持仓派息。可在投资账户查看结算结果。", "Pay dividends based on holdings and the first valid market snapshot after the month rolls over. See the result in the investment account.");
             Option(nameof(StockMarketSettings.DirectedInvestmentGlobalCap), "全局单笔上限", "Maximum single payment", "设为 0 时关闭。提高限额会增加单笔财政支出，营业点仍受岗位额度限制。", "Set to 0 to disable. Higher values allow larger payments; branch limits also apply.");
@@ -260,6 +267,8 @@ namespace CityStockMarket
             EnumLabel(IpoThreshold.Relaxed, "宽松（≥1 人）", "Relaxed (1+ employee)");
             EnumLabel(IpoThreshold.Standard, "规范（≥10 人或 ≥2 店）", "Standard (10+ employees or 2+ locations)");
             EnumLabel(IpoThreshold.Strict, "严格（≥30 人或 ≥3 店）", "Strict (30+ employees or 3+ locations)");
+            EnumLabel(IpoApprovalMode.Automatic, "自动上市 · 系统定价", "Automatic listing · System pricing");
+            EnumLabel(IpoApprovalMode.Manual, "手动审批 · 自定发行价", "Manual approval · Custom issue price");
             EnumLabel(SelectionMode.Balanced, "细分均衡", "Balanced subsectors");
             EnumLabel(SelectionMode.ScaleFirst, "规模优先（不限板块）", "Workforce first (all sectors)");
             return entries;

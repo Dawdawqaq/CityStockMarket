@@ -3,6 +3,7 @@ namespace CityStockMarket
     public enum ListingCapacity { Thirty = 30, Fifty = 50, Sixty = 60 }
     public enum IpoThreshold { Standard, Relaxed, Strict }
     public enum SelectionMode { Balanced, ScaleFirst }
+    public enum IpoApprovalMode { Automatic, Manual }
     public enum DefaultView { Market, Index, Portfolio }
 
     internal static class MarketAdmission
@@ -24,6 +25,13 @@ namespace CityStockMarket
             60 => SixtyQuotas,
             _ => FiftyQuotas
         };
+
+        internal static int OpenSlots(int targetCapacity, int occupied, int total) =>
+            System.Math.Min(System.Math.Max(0, targetCapacity - occupied), MarketBook.ListingLimit - total);
+
+        internal static (int Minimum, int Maximum) IssuePriceBand(int suggestedPrice) =>
+            (System.Math.Max(MarketBook.MinPrice, (suggestedPrice * 90 + 99) / 100),
+             System.Math.Min(MarketBook.MaxPrice, suggestedPrice * 110 / 100));
 
         internal static bool IsEligible(IpoThreshold threshold, int workers, int locations) => workers > 0 && threshold switch
         {

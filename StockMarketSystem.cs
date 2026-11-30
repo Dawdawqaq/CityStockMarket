@@ -405,8 +405,8 @@ namespace CityStockMarket
 
             int previousListingCount = Book.Listings.Count;
             int targetCapacity = Settings.Admission.Capacity;
-            int openSlots = Math.Min(Math.Max(0, targetCapacity - occupiedSlots), MarketBook.ListingLimit - Book.Listings.Count);
-            if (openSlots > 0)
+            int openSlots = MarketAdmission.OpenSlots(targetCapacity, occupiedSlots, Book.Listings.Count);
+            if (openSlots > 0 && Settings.ApprovalMode == IpoApprovalMode.Automatic)
                 ListNewBrands(sectorCounts, targetCapacity, openSlots);
             BuildIndustryOverview();
             long totalWorkers = 0;
@@ -650,11 +650,7 @@ namespace CityStockMarket
                 if (prioritizeCoverage && (candidate.Product.Length == 0 || primaryListings.Contains((candidate.Sector, candidate.Product))))
                     continue;
 
-                var listing = new Listing { Id = pair.Key, Name = pair.Key };
-                UpdateListing(listing, candidate);
-                Book.AssignTicker(listing);
-                Book.Listings.Add(listing);
-                candidates.Remove(pair.Key);
+                Listing listing = AdmitBrand(pair.Key, candidate);
                 CountListing(listing, sectorCounts);
                 openSlots--;
             }
@@ -731,23 +727,16 @@ namespace CityStockMarket
             return summary;
         }
 
-        private void UpdateListing(Listing listing, MarketCandidate candidate)
+        private void UpdateListing(Listing listing, MarketCandidate candidate, int? issuePrice = null)
         {
             RefreshListingName(listing, candidate.Brand);
             listing.Sector = candidate.Sector;
             listing.Product = candidate.Product;
             BrandStatistics statistics = candidate.Statistics;
-            ValuationEstimate? estimate = null;
-            if (statistics.ReportingLocations > 0)
-            {
-                double taxRate = (double)statistics.TaxRateTotal / statistics.Locations;
-                estimate = StockValuation.Calculate(
-                    statistics.Locations, statistics.Workers, statistics.Capacity, statistics.Profit, statistics.Income,
-                    taxRate, listing.Locations, listing.Workers, Settings.Rules.TaxSensitivity);
-            }
+            ValuationEstimate? estimate = EstimateListing(statistics, listing.Locations, listing.Workers);
 
             ListingStatus previousStatus = listing.Status;
-            listing.ApplyValuation(estimate);
+            listing.ApplyValuation(estimate, issuePrice);
             if (previousStatus != ListingStatus.Trading && listing.Active)
                 listing.OpeningFrame = simulation.frameIndex;
             listing.Locations = statistics.Locations;
@@ -764,10 +753,21 @@ namespace CityStockMarket
         private void RefreshListingName(Listing listing, Entity brand)
         {
             // 采样时读取游戏当前译名，品牌标识继续用于报价、持仓和新闻跳转。
-            string displayName = names.GetRenderedLabelName(brand);
-            if (!string.IsNullOrWhiteSpace(displayName) && !displayName.StartsWith("Assets.NAME[", StringComparison.Ordinal))
-                listing.Name = displayName;
+            listing.Name = GetBrandDisplayName(brand, listing.Name);
         }
+
+        private string GetBrandDisplayName(Entity brand, string fallback)
+        {
+            string name = names.GetRenderedLabelName(brand);
+            return !string.IsNullOrWhiteSpace(name) && !name.StartsWith("Assets.NAME[", StringComparison.Ordinal) ? name : fallback;
+        }
+
+        private ValuationEstimate? EstimateListing(BrandStatistics statistics, int previousLocations = 0, int previousWorkers = 0) =>
+            statistics.ReportingLocations > 0 && statistics.Locations > 0
+                ? StockValuation.Calculate(statistics.Locations, statistics.Workers, statistics.Capacity,
+                    statistics.Profit, statistics.Income, (double)statistics.TaxRateTotal / statistics.Locations,
+                    previousLocations, previousWorkers, Settings.Rules.TaxSensitivity)
+                : (ValuationEstimate?)null;
 
         private void UpdateQuotes(uint frame)
         {

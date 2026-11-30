@@ -29,7 +29,7 @@ namespace CityStockMarket
         internal static MarketSettingsSnapshot ReadMarketSettings() => new MarketSettingsSnapshot(Rules,
             (ListingTarget, IpoThreshold, SelectionMode),
             (DirectedInvestmentGlobalCap, DirectedInvestmentPerSeat, DirectedInvestmentCooldownHours, DirectedInvestmentMaxSlots),
-            EnableDividends);
+            EnableDividends, settings?.IpoApproval == IpoApprovalMode.Manual ? IpoApprovalMode.Manual : IpoApprovalMode.Automatic);
         internal static string ExchangeTitleSuffix => settings?.ExchangeTitleSuffix.Trim() ?? string.Empty;
         internal static string IndexTitleSuffix => settings?.IndexTitleSuffix.Trim() ?? string.Empty;
         internal static int DirectedInvestmentGlobalCap => Math.Min(CashRelief.MaxLimit, Math.Max(0, settings?.DirectedInvestmentGlobalCap ?? CashRelief.DefaultLimit));

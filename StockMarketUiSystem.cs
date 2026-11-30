@@ -38,6 +38,8 @@ namespace CityStockMarket
         private RawValueBinding branchFocus;
         private RawValueBinding reliefOffer;
         private RawValueBinding presentation;
+        private RawValueBinding ipoQueue;
+        private ValueBinding<string> ipoStatus;
         private CameraUpdateSystem camera;
         private SelectedInfoUISystem selectedInfo;
         private ValueBinding<string> selectedCompanyStock;
@@ -105,6 +107,9 @@ namespace CityStockMarket
             AddBinding(indexChart = BindJson("indexChart", ReadIndexChart));
             AddBinding(monthlyChart = BindJson("monthlyChart", ReadMonthlyChart));
             AddBinding(overview = BindJson("overview", ReadOverview));
+            AddBinding(ipoQueue = BindJson("ipoQueue", market.ReadIpoQueue));
+            AddBinding(ipoStatus = new ValueBinding<string>(Group, "ipoStatus", string.Empty));
+            AddBinding(new TriggerBinding<string, int, int, int>(Group, "approveIpo", OnApproveIpo));
             AddBinding(businessDetail = BindJson("businessDetail", ReadBusinessDetail));
             AddBinding(news = BindJson("news", ReadNews));
             AddBinding(branchFocus = BindJson("branchFocus", ReadBranchFocus));
@@ -206,6 +211,7 @@ namespace CityStockMarket
                 snapshot.Update();
                 overview.Update();
                 if (reliefId.Length != 0) reliefOffer.Update();
+                ipoQueue.Update();
                 if (indexRange != 0) indexChart.Update();
             }
             if (ResetReliefSession())
@@ -231,7 +237,11 @@ namespace CityStockMarket
                 if (monthlyChartId.Length != 0) monthlyChart.Update();
             }
             bool newIndustry = lastIndustryRevision != market.IndustryRevision;
-            if (newIndustry || newAdmission) overview.Update();
+            if (newIndustry || newAdmission)
+            {
+                overview.Update();
+                ipoQueue.Update();
+            }
             if (newIndustry)
             {
                 lastIndustryRevision = market.IndustryRevision;
@@ -387,6 +397,14 @@ namespace CityStockMarket
                 .Select(point => new[] { point.Month, point.Value })
         };
 
+        private void OnApproveIpo(string id, int suggested, int issuePrice, int request)
+        {
+            string receipt = market.ApproveIpo(id, suggested, issuePrice);
+            ipoQueue.Update();
+            snapshot.Update();
+            ipoStatus.Update($"{request}|{receipt}");
+        }
+
         private void OnLiquidateHalted(string id, int shares, int quotedPrice, string order)
         {
             if (!TryReadOrder(order, true, out _, out int commission, out int recovery)) return;
@@ -528,6 +546,7 @@ namespace CityStockMarket
                 localBrands = market.LocalBrandCount,
                 listingLimit = market.Settings.Admission.Capacity,
                 ipoThreshold = (int)market.Settings.Admission.Threshold,
+                manualIpo = market.Settings.ApprovalMode == IpoApprovalMode.Manual,
                 selectionMode = (int)market.Settings.Admission.Mode,
                 quotas = market.Settings.Admission.Mode == SelectionMode.Balanced ? MarketAdmission.Quotas(market.Settings.Admission.Capacity) : Array.Empty<int>(),
                 marketSummary = ReadMarketSummary(),

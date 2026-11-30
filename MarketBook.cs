@@ -139,7 +139,7 @@ namespace CityStockMarket
             Valuation = null;
         }
 
-        internal void ApplyValuation(ValuationEstimate? estimate)
+        internal void ApplyValuation(ValuationEstimate? estimate, int? issuePrice = null)
         {
             Valuation = estimate;
             if (!estimate.HasValue)
@@ -155,7 +155,7 @@ namespace CityStockMarket
 
             FairPrice = estimate.Value.FairPrice;
             if (History.Count == 0)
-                MarkPrice(FairPrice);
+                MarkPrice(issuePrice ?? FairPrice);
             else if (!Active && missingProfitSamples > 0)
                 OpenAtFairPrice();
 
