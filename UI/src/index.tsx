@@ -251,11 +251,55 @@ function listingStatusLabel(t: MarketText, listing: Listing) {
     }
 }
 
+const selectedCompanyStockBinding = bindValue(marketGroup, "selectedCompanyStock", "");
+const openCompanyStockBinding = bindValue(marketGroup, "openCompanyStock", "");
+const settingsPendingBinding = bindValue(marketGroup, "settingsPending", false);
+const selectedEntityBinding = bindValue<unknown>("selectedInfo", "selectedEntity", null);
+const selectedInfoPath = "game-ui/game/components/selected-info-panel";
+let companyActionsSelector = "";
+
+function CompanyStockButton({ label }: { label: string }) {
+    const id = useValue(selectedCompanyStockBinding);
+    const selection = useValue(selectedEntityBinding);
+    const [actions, setActions] = useState<Element | null>(null);
+    useEffect(() => {
+        setActions(null);
+        if (!id || !companyActionsSelector) return;
+        let timer: number | undefined;
+        let attempts = 0;
+        const findActions = () => {
+            const target = document.querySelector(companyActionsSelector);
+            if (target) setActions(target);
+            else if (++attempts < 20) timer = window.setTimeout(findActions, 50);
+        };
+        findActions();
+        return () => { if (timer !== undefined) window.clearTimeout(timer); };
+    }, [id, selection]);
+    if (!id || !actions || !document.body.contains(actions)) return null;
+    return createPortal(
+        <Tooltip tooltip={label}>
+            <button type="button" className="csm-company-stock-link" aria-label={label}
+                onClick={() => trigger(marketGroup, "openSelectedCompanyStock", id)}>
+                <img src={candlesIcon} alt="" />
+            </button>
+        </Tooltip>, actions);
+}
+
 function MarketEntry() {
     const t = marketText(useJsonValue(presentationBinding).locale);
     const screen = useValue(activeScreen);
     const [open, setOpen] = useState(false);
-    const close = useCallback(() => setOpen(false), []);
+    const openCompanyStock = useValue(openCompanyStockBinding);
+    const lastCompanyRequest = useRef(openCompanyStock);
+    const [companyRequest, setCompanyRequest] = useState("");
+    useEffect(() => {
+        if (lastCompanyRequest.current === openCompanyStock) return;
+        lastCompanyRequest.current = openCompanyStock;
+        if (!openCompanyStock || screen !== cityScreen) return;
+        setCompanyRequest(openCompanyStock);
+        setOpen(true);
+    }, [openCompanyStock, screen]);
+    const close = useCallback(() => { setOpen(false); setCompanyRequest(""); }, []);
     // 游戏按当前输入优先级分派返回或暂停动作，关闭看板后由原版接管。
     const closeActions = useMemo(() => ({ Back: close, "Pause Menu": close }), [close]);
 
@@ -270,18 +314,19 @@ function MarketEntry() {
     // 以游戏页面为定位基准，面板不受工具栏插槽尺寸影响。
     return (
         <>
+            <CompanyStockButton label={t("查看该品牌股票", "View this brand's stock")} />
             <Tooltip tooltip={t("股市", "Stock Market")}>
                 <FloatingButton src={candlesIcon} selected={open} aria-label={t("股市", "Stock Market")} aria-expanded={open}
                     onSelect={() => setOpen(current => !current)} />
             </Tooltip>
             {open && <InputActionConsumer actions={closeActions} ignoreFocusState>
-                {createPortal(<div className="csm-stage"><MarketLanguage.Provider value={t}><MarketWindow close={close} /></MarketLanguage.Provider></div>, document.body)}
+                {createPortal(<div className="csm-stage"><MarketLanguage.Provider value={t}><MarketWindow close={close} companyRequest={companyRequest} /></MarketLanguage.Provider></div>, document.body)}
             </InputActionConsumer>}
         </>
     );
 }
 
-function MarketWindow({ close }: { close: () => void }) {
+function MarketWindow({ close, companyRequest }: { close: () => void; companyRequest: string }) {
     const t = useMarketText();
     const sectors = useMemo(() => marketSectors(t), [t]);
     const { translate } = useLocalization();
@@ -289,6 +334,7 @@ function MarketWindow({ close }: { close: () => void }) {
     const chart = useJsonValue(chartBinding);
     const redUp = useValue(redUpBinding);
     const showNewsTicker = useValue(showNewsTickerBinding);
+    const settingsPending = useValue(settingsPendingBinding);
     const overview = useJsonValue(overviewBinding);
     const cityName = (useValue(cityNameBinding) ?? "").trim();
     const presentation = useJsonValue(presentationBinding);
@@ -303,6 +349,17 @@ function MarketWindow({ close }: { close: () => void }) {
     const [sector, setSector] = useState(-1);
     const [product, setProduct] = useState<string | null>(null);
     const [selection, setSelection] = useState("");
+    const appliedCompanyRequest = useRef("");
+    useEffect(() => {
+        if (!companyRequest || companyRequest === appliedCompanyRequest.current) return;
+        const id = companyRequest.slice(companyRequest.indexOf("|") + 1);
+        if (!listings.some(listing => listing.id === id)) return;
+        appliedCompanyRequest.current = companyRequest;
+        setView("market");
+        setSector(-1);
+        setProduct(null);
+        setSelection(id);
+    }, [companyRequest, listings]);
     const [sort, setSort] = useState<MarketSort | null>(null);
     const [pendingFocus, setPendingFocus] = useState<{ id: string; request: number } | null>(null);
     const [mapBrand, setMapBrand] = useState("");
@@ -387,6 +444,7 @@ function MarketWindow({ close }: { close: () => void }) {
                 <button type="button" aria-pressed={portfolio} onClick={() => setView("portfolio")}>{t("持仓", "Portfolio")}</button>
                 <button type="button" aria-pressed={treasury} onClick={() => setView("treasury")}>{t("资金划转", "Transfers")}</button>
             </nav>
+            {settingsPending && <div className="csm-settings-pending" role="status">{t("市场规则将在下一轮经营采样后生效。暂停时请恢复模拟。", "Market settings apply after the next business sample. Resume simulation if paused.")}</div>}
             {showNewsTicker && <NewsTicker key={`${presentation.locale}:${snapshot.valuationHint}`} cityName={cityName} openListing={openNewsListing} />}
             {portfolio && <PortfolioSummary cash={cash} holdings={filtered} />}
             {indexView ? <MarketIndexPanel title={indexTitle} summary={overview.marketSummary} sectors={sectors}
@@ -1034,6 +1092,9 @@ function PriceChart({ history, emptyText, controls }: { history: PriceBar[]; emp
 }
 
 const register: ModRegistrar = registry => {
+    const panelClass = registry.registry?.get(`${selectedInfoPath}/selected-info-panel.module.scss`)?.classes?.selectedInfoPanel?.split(" ")[0];
+    const actionsClass = registry.registry?.get(`${selectedInfoPath}/selected-info-sections/shared-sections/actions-section/actions-section.module.scss`)?.classes?.actionsSection?.split(" ")[0];
+    companyActionsSelector = panelClass && actionsClass ? `.${panelClass} .${actionsClass}` : "";
     registry.append("GameTopLeft", MarketEntry);
 };
 

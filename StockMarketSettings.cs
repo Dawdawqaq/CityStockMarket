@@ -23,6 +23,18 @@ namespace CityStockMarket
         private string exchangeTitleSuffix = string.Empty;
         private string indexTitleSuffix = string.Empty;
 
+        [SettingsUISection(RulesTab, RulesTab)]
+        [SettingsUIMultilineText]
+        public string RulesTiming => string.Empty;
+
+        [SettingsUISection(ExchangeTab, ExchangeTab)]
+        [SettingsUIMultilineText]
+        public string ExchangeTiming => string.Empty;
+
+        [SettingsUISection(InvestmentTab, InvestmentTab)]
+        [SettingsUIMultilineText]
+        public string InvestmentTiming => string.Empty;
+
         public StockMarketSettings(IMod mod) : base(mod)
         {
         }
@@ -204,6 +216,16 @@ namespace CityStockMarket
             Option(nameof(StockMarketSettings.DefaultView), "默认页面", "Default tab", "每次打开股市看板时进入的页面。", "The tab selected each time the market panel opens.");
             Option(nameof(StockMarketSettings.ExchangeTitleSuffix), "交易所名称后缀", "Exchange name suffix", "城市名后的文字，最多 16 字。留空使用证券交易所。", "Up to 16 characters after the city name. Leave empty for the default.");
             Option(nameof(StockMarketSettings.IndexTitleSuffix), "综指名称后缀", "Index name suffix", "城市名后的文字，最多 16 字。留空使用综指。", "Up to 16 characters after the city name. Leave empty for the default.");
+            string timing = simplifiedChinese
+                ? "市场设置在下一轮经营采样完成后生效。每 4,096 模拟帧采样一次，暂停时等待恢复。"
+                : "Market settings apply after the next business sample. Samples are taken every 4,096 simulation frames and wait while paused.";
+            entries[settings.GetOptionLabelLocaleID(nameof(StockMarketSettings.RulesTiming))] = timing;
+            entries[settings.GetOptionLabelLocaleID(nameof(StockMarketSettings.ExchangeTiming))] = timing + (simplifiedChinese
+                ? "\n上市门槛、选股模式和容量仅影响后续上市。分红仍按月结算。无限资金起始金仅用于首次初始化投资账户。"
+                : "\nIPO criteria, selection and capacity apply to future listings. Dividends still settle monthly. Sandbox starting funds apply only when the account is first created.");
+            entries[settings.GetOptionLabelLocaleID(nameof(StockMarketSettings.InvestmentTiming))] = timing + (simplifiedChinese
+                ? "\n已开始的冷却按拨付时的期限结束。"
+                : "\nExisting cooldowns end according to the duration set when funding was paid.");
             Option(nameof(StockMarketSettings.ListingCapacity), "上市容量", "Listing capacity", "新股上市的目标上限，已有股票继续保留。", "Target for new listings. Existing stocks are retained.");
             Option(nameof(StockMarketSettings.IpoThreshold), "新股上市门槛", "IPO threshold", "新股必须有在岗人员。该门槛仅影响后续上市。", "A new listing must have active employees. Applies to future listings.");
             Option(nameof(StockMarketSettings.SelectionMode), "新股选取模式", "Listing selection", "按细分行业补足配额，或优先录取在岗人数最多的品牌。", "Fill industry quotas by subsector, or prioritize brands by workforce.");

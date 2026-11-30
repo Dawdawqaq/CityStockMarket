@@ -12,6 +12,7 @@ declare module "cs2/modding" {
     import { ComponentType } from "react";
     export type ModRegistrar = (registry: {
         append(target: "GameTopLeft", component: ComponentType): void;
+        registry: ReadonlyMap<string, { classes?: Record<string, string> }>;
     }) => void;
 }
 

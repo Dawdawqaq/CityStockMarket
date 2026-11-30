@@ -26,6 +26,10 @@ namespace CityStockMarket
             settings?.CustomValuationHint ?? ValuationHint.Band, settings?.CustomTaxSensitivity ?? 100,
             settings?.CustomVolatility ?? 100, settings?.CustomDividendMultiplier ?? 100,
             settings?.CustomCommissionBps ?? 15, settings?.CustomLiquidationRecovery ?? 80);
+        internal static MarketSettingsSnapshot ReadMarketSettings() => new MarketSettingsSnapshot(Rules,
+            (ListingTarget, IpoThreshold, SelectionMode),
+            (DirectedInvestmentGlobalCap, DirectedInvestmentPerSeat, DirectedInvestmentCooldownHours, DirectedInvestmentMaxSlots),
+            EnableDividends);
         internal static string ExchangeTitleSuffix => settings?.ExchangeTitleSuffix.Trim() ?? string.Empty;
         internal static string IndexTitleSuffix => settings?.IndexTitleSuffix.Trim() ?? string.Empty;
         internal static int DirectedInvestmentGlobalCap => Math.Min(CashRelief.MaxLimit, Math.Max(0, settings?.DirectedInvestmentGlobalCap ?? CashRelief.DefaultLimit));

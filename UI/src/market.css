@@ -472,3 +472,24 @@
 .csm-allocations small { margin-left: 4rem; color: var(--csm-muted); font-size: 12rem; }
 .csm-status { min-height: 17rem; padding-top: 3rem; color: var(--csm-muted); font-size: 12rem; }
 .csm-empty { color: var(--csm-muted); margin: 14rem; }
+
+.csm-company-stock-link {
+    width: 32rem;
+    height: 32rem;
+    margin-left: 6rem;
+    border: 0;
+    border-radius: 4rem;
+    background-color: transparent;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.csm-company-stock-link:hover, .csm-company-stock-link:focus { background-color: rgba(79, 193, 234, .25); }
+.csm-company-stock-link img { width: 21rem; height: 21rem; }
+.csm-settings-pending {
+    flex-shrink: 0;
+    margin: 5rem 14rem 0;
+    padding: 4rem 8rem;
+    color: var(--csm-muted);
+    font-size: 12rem;
+}

@@ -49,7 +49,7 @@ namespace CityStockMarket
 
         internal ReliefRecipient SelectReliefRecipient(string id)
         {
-            if (!TryReadCityMoney(out PlayerMoney cityMoney) || cityMoney.m_Unlimited || Mod.DirectedInvestmentGlobalCap == 0 ||
+            if (!TryReadCityMoney(out PlayerMoney cityMoney) || cityMoney.m_Unlimited || Settings.Funding.GlobalCap == 0 ||
                 !listedById.TryGetValue(id, out Listing listing) || !listing.Active ||
                 !branchSites.TryGetValue(id, out var sites) ||
                 !prefabs.TryGetPrefab(new PrefabID(nameof(BrandPrefab), id), out PrefabBase prefab) ||
@@ -88,10 +88,10 @@ namespace CityStockMarket
 
         internal object ReadReliefOffer(string id, ReliefRecipient recipient, bool open)
         {
-            int globalCap = Mod.DirectedInvestmentGlobalCap;
-            int perSeat = Mod.DirectedInvestmentPerSeat;
-            int cooldownHours = Mod.DirectedInvestmentCooldownHours;
-            int slots = CashRelief.Slots(Book.Listings.Count, Mod.DirectedInvestmentMaxSlots);
+            int globalCap = Settings.Funding.GlobalCap;
+            int perSeat = Settings.Funding.PerSeat;
+            int cooldownHours = Settings.Funding.CooldownHours;
+            int slots = CashRelief.Slots(Book.Listings.Count, Settings.Funding.MaxSlots);
             int used = 0, remainingHours = 0, effectiveJobs = 0, branchLimit = 0;
             long companyRoom = 0, treasuryBalance = 0, investmentBalance = 0;
             PlayerMoney cityMoney = default;
@@ -131,10 +131,10 @@ namespace CityStockMarket
 
         internal string PayCashRelief(string id, ReliefRecipient recipient, int requested, bool fromTreasury)
         {
-            int slots = CashRelief.Slots(Book.Listings.Count, Mod.DirectedInvestmentMaxSlots);
+            int slots = CashRelief.Slots(Book.Listings.Count, Settings.Funding.MaxSlots);
             string problem = GetReliefProblem(id, slots, out Listing listing, out PlayerMoney cityMoney, out _, out _);
             if (problem.Length != 0) return problem;
-            int limit = Mod.DirectedInvestmentGlobalCap;
+            int limit = Settings.Funding.GlobalCap;
             if (requested <= 0 || requested > limit) return MarketText.Get($"请输入 1 至 {limit:N0} 的整元金额。", $"Enter a whole amount between 1 and {limit:N0}.");
             if (!CanPayAt(recipient.Property) || !CanPayCompany(recipient) ||
                 !TryReadCompanyCash(recipient.Company, false, out var wallet, out int index, out int companyCash))
@@ -142,7 +142,7 @@ namespace CityStockMarket
 
             var size = ReadReliefWorkforce(recipient.Company);
             int jobs = CashRelief.EffectiveJobs(size.Capacity, size.Workers);
-            int branchLimit = CashRelief.BranchLimit(jobs, Mod.DirectedInvestmentPerSeat, limit);
+            int branchLimit = CashRelief.BranchLimit(jobs, Settings.Funding.PerSeat, limit);
             if (requested > branchLimit) return MarketText.Get($"该营业点当次额度为 ₡{branchLimit:N0}，请调整金额。", $"The limit for this location is ₡{branchLimit:N0}. Adjust your amount.");
             long available = fromTreasury ? cityMoney.money : Book.WithdrawableCash / 100L;
             int payment = CashRelief.PlanPayout(requested, branchLimit, companyCash, available);
@@ -180,7 +180,7 @@ namespace CityStockMarket
                 return MarketText.Get("未完成拨款，请核对资金和营业点状态。", "Payment failed. Check funds and the recipient’s status.");
             }
 
-            relief.Record(listing.Ticker, frame, Mod.DirectedInvestmentCooldownHours);
+            relief.Record(listing.Ticker, frame, Settings.Funding.CooldownHours);
             reliefReceipts[id] = receipt;
             if (Mod.ShowNewsTicker)
                 News.PublishPolicy(id, fromTreasury
@@ -198,7 +198,7 @@ namespace CityStockMarket
             listing = null;
             if (!TryReadCityMoney(out money)) return MarketText.Get("正在读取市财政。", "Reading city treasury…");
             if (money.m_Unlimited) return MarketText.Get("定向投资需要普通资金档。", "Business funding requires a finite-money save.");
-            if (Mod.DirectedInvestmentGlobalCap == 0) return MarketText.Get("定向投资已在设置中关闭。", "Business funding is disabled in settings.");
+            if (Settings.Funding.GlobalCap == 0) return MarketText.Get("定向投资已在设置中关闭。", "Business funding is disabled in settings.");
             if (!listedById.TryGetValue(id, out listing) || !listing.Active) return MarketText.Get("仅向仍在经营的上市品牌拨款。", "Funding is available to listed brands that are still operating.");
             return relief.Availability(listing.Ticker, simulation.frameIndex, slots, out used, out remainingHours);
         }
