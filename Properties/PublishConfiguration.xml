@@ -1,7 +1,25 @@
 <Publish>
-    <DisplayName Value="CityStockMarket" />
-    <ShortDescription Value="以本地企业经营数据驱动的城市股市" />
-    <LongDescription>查看本地品牌的报价与历史走势，使用独立投资账户交易，持仓与行情随城市存档保存。</LongDescription>
-    <ModVersion Value="1.0.0" />
+    <ModId Value="168862" />
+    <DisplayName Value="City Stock Market (城市股市)" />
+    <ShortDescription Value="兼容已有存档。把城市经营带进交易所。 | Existing-save compatible. A stock exchange driven by your city." />
+    <LongDescription><![CDATA[城市股市可加入既有存档，投资账户、持仓和行情历史随档保存。升级前建议保留备份，回退 v1.0 时请使用升级前的存档。
+
+交易所采样本地企业经营数据，提供个股交易、城市综指、资金划转和定向投资。v1.1 支持中英文、交易预设、手动 IPO、地图跳转与停牌清算。微谈同步可搭配 Custom Chirps 使用。
+
+City Stock Market can be added to an existing save. Balances, holdings and market history are stored with the city. Keep a pre-upgrade backup if you plan to return to v1.0.
+
+Trade stocks driven by local business data, follow the city index, and move eligible cash between the treasury and the investment account. v1.1 adds English and Simplified Chinese, trading presets, manual IPOs, map links and voluntary liquidation. Chirper sync requires the optional Custom Chirps mod.]]></LongDescription>
+    <ModVersion Value="1.1.0" />
     <GameVersion Value="1.6.4f1" />
+    <ChangeLog><![CDATA[- 交易所看板、新闻、回执和设置支持简体中文与英文，重排行情、综指、持仓、资金划转、IPO 审批五页。
+- 新增轻松、精英和自定义交易规则，每轮经营采样统一应用市场设置。
+- 新增停牌预警、空仓自动退市和持仓场外清算。选中地图上的上市企业可直接打开对应个股。
+- IPO 支持自动上市或逐家审批。手动模式可定位营业点、设置上市别名，并在建议区间内选择发行价。
+- 支持 v1.0 存档升级。如需回退 v1.0，请使用升级前备份。
+
+- Simplified Chinese and English across the exchange, news, receipts and settings, with a new five-tab layout.
+- Relaxed, Elite and Custom rules take effect on the next business sample.
+- Delisting warnings, automatic delisting for unheld stocks, voluntary liquidation, and direct navigation from a listed business to its stock.
+- Automatic or manual IPOs. Manual approval supports map location, a listing alias and an issue price within the suggested range.
+- Existing v1.0 saves can be upgraded. To roll back to v1.0, use a pre-upgrade backup.]]></ChangeLog>
 </Publish>
