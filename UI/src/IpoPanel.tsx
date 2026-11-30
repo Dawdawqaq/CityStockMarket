@@ -32,6 +32,7 @@ const receiptBinding = bindValue(group, "ipoStatus", "");
 let requestSequence = 0;
 
 interface Props {
+    manual: boolean;
     sectors: readonly { name: string; color: string }[];
     formatPrice: (cents: number) => string;
     getProductName: (key: string) => string;
@@ -46,7 +47,7 @@ function priceInCents(value: string): number {
     return parts ? Number(parts[1]) * 100 + Number((parts[2] ?? "").padEnd(2, "0")) : 0;
 }
 
-export function IpoPanel({ sectors, formatPrice, getProductName, aliasLimit, locate, locatingId, focusError }: Props) {
+export function IpoPanel({ manual, sectors, formatPrice, getProductName, aliasLimit, locate, locatingId, focusError }: Props) {
     const t = useMarketText();
     const queue = useJsonValue(queueBinding);
     const receipt = useValue(receiptBinding);
@@ -99,6 +100,11 @@ export function IpoPanel({ sectors, formatPrice, getProductName, aliasLimit, loc
         setFeedback("");
         trigger(group, "approveIpo", candidate.id, suggested, price, `${request}|${alias}`);
     }
+
+    if (!manual) return <section className="csm-treasury" aria-label={t("IPO 审批", "IPO approvals")}>
+        <h2>{t("自动上市 · 系统定价", "Automatic listing · System pricing")}</h2>
+        <p className="csm-treasury-note">{t("要逐家审批，请在「选项 → 城市股市 → 交易所」选择手动审批，设置将在下一轮经营采样后生效。", "To approve listings individually, select Manual approval under Options → City Stock Market → Exchange. It takes effect after the next business sample.")}</p>
+    </section>;
 
     return <div className="csm-body csm-ipo">
         <aside className="csm-list">

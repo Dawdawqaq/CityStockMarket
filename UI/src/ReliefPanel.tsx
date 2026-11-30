@@ -49,9 +49,11 @@ export function ReliefPanel({ listingId, format }: { listingId: string; format: 
     useEffect(() => () => { trigger(group, "selectRelief", "", false); }, []);
 
     const currentOffer = offer.id === listingId ? offer : undefined;
-    return <div className="csm-relief-panel">
-        <button className="csm-relief-toggle" type="button" aria-expanded={open} onClick={() => setOpen(value => !value)}>{t("定向投资", "Business funding")}<i aria-hidden="true" /></button>
-        {currentOffer?.receipt && <PaymentReceipt receipt={currentOffer.receipt} expanded={open} format={format} />}
+    return <div className="csm-relief-panel" data-expanded={open}>
+        <button className="csm-relief-toggle" type="button" aria-expanded={open} onClick={() => setOpen(value => !value)}>{t("定向投资", "Business funding")}<i aria-hidden="true" />
+            {!open && currentOffer?.receipt && <small>{t("最近到账 {0}", "Last credited {0}", format(currentOffer.receipt.amount))}</small>}
+        </button>
+        {open && currentOffer?.receipt && <PaymentReceipt receipt={currentOffer.receipt} expanded={open} format={format} />}
         {open && <ReliefTicket listingId={listingId} offer={currentOffer?.open ? currentOffer : undefined} format={format} />}
     </div>;
 }
