@@ -106,6 +106,8 @@ namespace CityStockMarket
 
         public override int GetUpdateInterval(SystemUpdatePhase phase) => 128;
 
+        private DelistingSaveSystem delistingSave;
+
         protected override void OnCreate()
         {
             base.OnCreate();
@@ -115,6 +117,7 @@ namespace CityStockMarket
             prefabs = World.GetOrCreateSystemManaged<PrefabSystem>();
             names = World.GetOrCreateSystemManaged<NameSystem>();
             History = World.GetOrCreateSystemManaged<MarketHistorySaveSystem>().History;
+            delistingSave = World.GetOrCreateSystemManaged<DelistingSaveSystem>();
             historyClock = GetEntityQuery(ComponentType.ReadOnly<TimeData>());
             historyTimeSettings = GetEntityQuery(ComponentType.ReadOnly<TimeSettingsData>());
             if (Mod.BenchmarkMode == "calibration")
@@ -623,7 +626,7 @@ namespace CityStockMarket
             candidateOrder.Clear();
             foreach (var pair in candidates)
             {
-                if (MarketAdmission.IsEligible(Settings.Admission.Threshold, pair.Value.Statistics.Workers, pair.Value.Statistics.Locations))
+                if (!delistingSave.Suspended.ContainsKey(pair.Key) && MeetsIpoThreshold(pair.Value))
                     candidateOrder.Add(pair);
             }
             candidateOrder.Sort((first, second) =>

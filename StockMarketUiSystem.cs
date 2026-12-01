@@ -42,6 +42,8 @@ namespace CityStockMarket
         private RawValueBinding presentation;
         private RawValueBinding ipoQueue;
         private ValueBinding<string> ipoStatus;
+        private RawValueBinding suspendedBrands;
+        private ValueBinding<string> managementStatus;
         private CameraUpdateSystem camera;
         private SelectedInfoUISystem selectedInfo;
         private ValueBinding<string> selectedCompanyStock;
@@ -112,6 +114,9 @@ namespace CityStockMarket
             AddBinding(ipoQueue = BindJson("ipoQueue", market.ReadIpoQueue));
             AddBinding(watchedIndustries = new ValueBinding<string>(Group, "watchedIndustries", UnityEngine.PlayerPrefs.GetString(IndustryWatchPreference, string.Empty)));
             AddBinding(new TriggerBinding<int, string, bool>(Group, "setIndustryWatch", OnSetIndustryWatch));
+            AddBinding(suspendedBrands = BindJson("suspendedBrands", market.ReadSuspendedBrands));
+            AddBinding(managementStatus = new ValueBinding<string>(Group, "managementStatus", string.Empty));
+            AddBinding(new TriggerBinding<string, int, bool, int>(Group, "manageListing", OnManageListing));
             AddBinding(ipoStatus = new ValueBinding<string>(Group, "ipoStatus", string.Empty));
             AddBinding(new TriggerBinding<string, int, int, string>(Group, "approveIpo", OnApproveIpo));
             AddBinding(businessDetail = BindJson("businessDetail", ReadBusinessDetail));
@@ -266,6 +271,7 @@ namespace CityStockMarket
             {
                 overview.Update();
                 ipoQueue.Update();
+                suspendedBrands.Update();
             }
             if (newIndustry)
             {
@@ -421,6 +427,17 @@ namespace CityStockMarket
             points = market.History.Prices(market.Book.Listings.Find(listing => listing.Id == monthlyChartId)?.Ticker ?? 0)
                 .Select(point => new[] { point.Month, point.Value })
         };
+
+        private void OnManageListing(string id, int ticker, bool restore, int request)
+        {
+            string receipt = market.ManageListing(id, ticker, restore);
+            snapshot.Update();
+            overview.Update();
+            ipoQueue.Update();
+            suspendedBrands.Update();
+            news.Update();
+            managementStatus.Update($"{request}|{receipt}");
+        }
 
         private void OnApproveIpo(string id, int suggested, int issuePrice, string order)
         {
@@ -766,6 +783,7 @@ namespace CityStockMarket
             cost = listing.Cost,
             fairPrice = hint == ValuationHint.Exact && listing.Active && listing.FairPrice > 0 ? (int?)listing.FairPrice : null,
             valuationBand = hint == ValuationHint.Band && listing.Active && listing.FairPrice > 0 ? (int?)MarketRules.ValuationBand(listing.Price, listing.FairPrice) : null,
+            operatingMargin = listing.ReportingLocations > 0 && listing.Income > 0 ? (double?)StockValuation.ProfitMargin(listing.Profit, listing.Income) : null,
             income = hint == ValuationHint.None && listing.ReportingLocations > 0 ? (long?)listing.Income : null,
             valuation = ReadValuation(listing.Valuation, hint)
         };

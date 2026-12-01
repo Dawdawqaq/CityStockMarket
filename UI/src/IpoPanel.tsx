@@ -101,16 +101,11 @@ export function IpoPanel({ manual, sectors, formatPrice, getProductName, aliasLi
         trigger(group, "approveIpo", candidate.id, suggested, price, `${request}|${alias}`);
     }
 
-    if (!manual) return <section className="csm-treasury" aria-label={t("IPO 审批", "IPO approvals")}>
-        <h2>{t("自动上市 · 系统定价", "Automatic listing · System pricing")}</h2>
-        <p className="csm-treasury-note">{t("要逐家审批，请在「选项 → 城市股市 → 交易所」选择手动审批，设置将在下一轮经营采样后生效。", "To approve listings individually, select Manual approval under Options → City Stock Market → Exchange. It takes effect after the next business sample.")}</p>
-    </section>;
-
     return <div className="csm-body csm-ipo">
         <aside className="csm-list">
             <div className="csm-ipo-queue-header">
-                <strong>{t("待审批品牌", "IPO candidates")}</strong>
-                <span>{t("可用席位 {0} · 待审批 {1}", "Open seats {0} · Candidates {1}", queue.openSlots, queue.rows.length)}</span>
+                <strong>{manual ? t("待审批品牌", "IPO candidates") : t("自动上市 · 系统定价", "Automatic listing · System pricing")}</strong>
+                <span>{t("可用席位 {0} · 候选 {1}", "Open seats {0} · Candidates {1}", queue.openSlots, queue.rows.length)}</span>
             </div>
             <div className="csm-row csm-labels csm-ipo-row">
                 <span>{t("品牌", "Brand")}</span>
@@ -132,7 +127,7 @@ export function IpoPanel({ manual, sectors, formatPrice, getProductName, aliasLi
                 <div className="csm-ipo-heading">
                     <h2 title={alias.trim() || candidate.name}>{alias.trim() || candidate.name}</h2>
                     <div className="csm-company-actions">
-                        <button type="button" disabled={Boolean(pending)} onClick={() => setEditingName(current => !current)}>{t("修改名称", "Change name")}</button>
+                        <button type="button" disabled={!manual || Boolean(pending)} onClick={() => setEditingName(current => !current)}>{t("修改名称", "Change name")}</button>
                         <button type="button" disabled={Boolean(locatingId)} onClick={() => locate(candidate.id, alias.trim() || candidate.name)}>{t("地图定位", "Locate on map")}</button>
                     </div>
                 </div>
@@ -153,7 +148,7 @@ export function IpoPanel({ manual, sectors, formatPrice, getProductName, aliasLi
                     <div className="csm-treasury-metric"><span>{t("利润率", "Profit margin")}</span><strong>{candidate.margin == null ? "—" : `${(candidate.margin * 100).toFixed(1)}%`}</strong></div>
                     <div className="csm-treasury-metric"><span>{t("建议发行价", "Suggested issue price")}</span><strong>{suggested ? formatPrice(suggested) : "—"}</strong></div>
                 </div>
-                <div className="csm-ipo-order">
+                {manual && <div className="csm-ipo-order">
                     <div className="csm-ipo-price">
                         <label className="csm-treasury-field">{t("发行价", "Issue price")}
                             <input value={input} type="text" inputMode="decimal" maxLength={7} disabled={Boolean(pending) || !suggested}
@@ -169,8 +164,8 @@ export function IpoPanel({ manual, sectors, formatPrice, getProductName, aliasLi
                             {pending ? t("等待回执", "Waiting for receipt") : t("批准上市", "Approve listing")}
                         </button></div>
                     </div>
-                </div>
-                {block && <div className="csm-status">{block}</div>}
+                </div>}
+                {(!manual || block) && <div className="csm-status">{block || t("下一轮采样按现行门槛与配额自动挂牌。", "Eligible brands are admitted automatically after the next sample, subject to seat quotas.")}</div>}
             </>}
             {feedback && <div className="csm-status" role="status">{feedback}</div>}
         </section>

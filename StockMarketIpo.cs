@@ -26,9 +26,9 @@ namespace CityStockMarket
                 manual,
                 sampled = HasIndustrySample,
                 openSlots,
-                rows = manual ? candidates.Where(pair => MeetsIpoThreshold(pair.Value))
+                rows = candidates.Where(pair => !delistingSave.Suspended.ContainsKey(pair.Key) && MeetsIpoThreshold(pair.Value))
                     .OrderByDescending(pair => pair.Value.Statistics.Workers).ThenBy(pair => pair.Key, StringComparer.Ordinal)
-                    .Select(pair => ReadIpoCandidate(pair, sectorCounts)) : Enumerable.Empty<object>()
+                    .Select(pair => ReadIpoCandidate(pair, sectorCounts))
             };
         }
 
@@ -52,7 +52,7 @@ namespace CityStockMarket
         {
             if (Settings.ApprovalMode != IpoApprovalMode.Manual)
                 return MarketText.Get("手动 IPO 审批当前未启用。", "Manual IPO approval is currently disabled.");
-            if (string.IsNullOrEmpty(id) || listedById.ContainsKey(id) || !candidates.TryGetValue(id, out var candidate) || !MeetsIpoThreshold(candidate))
+            if (string.IsNullOrEmpty(id) || delistingSave.Suspended.ContainsKey(id) || listedById.ContainsKey(id) || !candidates.TryGetValue(id, out var candidate) || !MeetsIpoThreshold(candidate))
                 return MarketText.Get("该品牌已上市或已不符合上市门槛。", "The brand is already listed or no longer qualifies.");
             if (ManualIpoSeats(out int[] sectorCounts) <= 0)
                 return MarketText.Get("交易所已无可用上市席位。", "The exchange has no open listing seats.");
@@ -101,7 +101,7 @@ namespace CityStockMarket
             counts[(int)sector] >= MarketAdmission.Quotas(Settings.Admission.Capacity)[(int)sector];
 
         private bool CanLocateBranch(string id) => listedById.ContainsKey(id) ||
-            (Settings.ApprovalMode == IpoApprovalMode.Manual && candidates.TryGetValue(id, out var candidate) && MeetsIpoThreshold(candidate));
+            (!delistingSave.Suspended.ContainsKey(id) && candidates.TryGetValue(id, out var candidate) && MeetsIpoThreshold(candidate));
 
         private bool MeetsIpoThreshold(MarketCandidate candidate) => candidate.Sector != Sector.Storage &&
             MarketAdmission.IsEligible(Settings.Admission.Threshold, candidate.Statistics.Workers, candidate.Statistics.Locations);

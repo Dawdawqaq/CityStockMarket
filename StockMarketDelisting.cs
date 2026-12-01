@@ -1,3 +1,5 @@
+using System.Linq;
+
 namespace CityStockMarket
 {
     public sealed partial class StockMarketSystem
@@ -7,6 +9,46 @@ namespace CityStockMarket
             string receipt = Book.LiquidateHalted(id, shares, quotedPrice, rules.RecoveryPercent, rules.CommissionBps, out Listing listing);
             if (listing == null) return receipt;
 
+            PublishRemoval(listing);
+            return receipt;
+        }
+
+        internal object ReadSuspendedBrands() => delistingSave.Suspended.Select(entry => new { id = entry.Key, name = entry.Value });
+
+        internal string ManageListing(string id, int ticker, bool restore)
+        {
+            if (string.IsNullOrEmpty(id))
+                return MarketText.Get("找不到这家企业。", "This brand could not be found.");
+
+            if (restore)
+            {
+                if (!delistingSave.Suspended.Remove(id))
+                    return MarketText.Get("这家企业的上市资格已恢复。", "This brand is already eligible again.");
+                IndustryRevision++;
+                return MarketText.Get("上市资格已恢复。下一轮采样后按当前规则重新评估。", "Eligibility restored. The brand will be evaluated under current rules after the next sample.");
+            }
+
+            if (!HasIndustrySample)
+                return MarketText.Get("等待本市第一轮经营采样，再确认退市。", "Wait for the first business sample before delisting.");
+            if (!listedById.TryGetValue(id, out Listing listing) || listing.Ticker != ticker)
+                return MarketText.Get("挂牌已变化，请刷新后重新确认。", "The listing changed. Check it again before confirming.");
+            if (listing.Shares != 0)
+                return MarketText.Get("请先处理全部持仓，再申请退市。", "Close the entire position before delisting.");
+            if (id.Length > DelistingSaveSystem.TextLimit || delistingSave.Suspended.Count >= DelistingSaveSystem.EntryLimit)
+                return MarketText.Get("无法保存该企业的退市记录。", "The exchange could not store this delisting record.");
+
+            string name = listing.DisplayName;
+            delistingSave.Suspended[id] = name.Length <= DelistingSaveSystem.TextLimit ? name : id;
+            candidates.Remove(id);
+            PublishRemoval(listing);
+            if (listing.ExemptFromActiveSlots)
+                return MarketText.Get($"已主动退市 {name}。该品牌暂停上市资格。", $"{name} was delisted and is now blocked from relisting.");
+            return MarketText.Get($"已主动退市 {name}，释放 1 个挂牌席位。该品牌暂停上市资格。",
+                $"{name} was delisted, freeing one listing seat. The brand is now blocked from relisting.");
+        }
+
+        private void PublishRemoval(Listing listing)
+        {
             RemoveListing(listing);
             if (industries.TryGetValue((listing.Sector, SectorTotal), out IndustrySummary sector))
                 sector.ListedBrands = System.Math.Max(0, sector.ListedBrands - 1);
@@ -15,7 +57,6 @@ namespace CityStockMarket
             AnnounceDelisting(listing);
             IndustryRevision++;
             Revision++;
-            return receipt;
         }
 
         private void RemoveListing(Listing listing)

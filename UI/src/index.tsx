@@ -9,7 +9,7 @@ import type { ModRegistrar } from "cs2/modding";
 import { FloatingButton, Tooltip } from "cs2/ui";
 import { BusinessChart } from "./BusinessChart";
 import { MarketIndexPanel, MonthlyStockChart, TimeRangeSwitch, labelMonth, type MarketSummary } from "./GrowthChart";
-import { ReliefPanel } from "./ReliefPanel";
+import { CompanyManagement } from "./CompanyManagement";
 import { IndustryDirectory, industryKey } from "./IndustryDirectory";
 import { IpoPanel } from "./IpoPanel";
 import { NewsTicker } from "./NewsTicker";
@@ -354,6 +354,8 @@ function MarketWindow({ close, companyRequest }: { close: () => void; companyReq
     const watchedText = useValue(watchedIndustriesBinding);
     const watched = useMemo(() => new Set((watchedText ?? "").split(",").filter(Boolean)), [watchedText]);
     const watchedRows = useMemo(() => industries.filter(item => watched.has(industryKey(item.sector, item.product))), [industries, watched]);
+    const [managedListingId, setManagedListingId] = useState("");
+    const [managementRequest, setManagementRequest] = useState(0);
     const [sector, setSector] = useState(-1);
     const [product, setProduct] = useState<string | null>(null);
     const [selection, setSelection] = useState("");
@@ -460,7 +462,7 @@ function MarketWindow({ close, companyRequest }: { close: () => void; companyReq
                         <button type="button" aria-pressed={indexView} onClick={() => setView("index")}>{t("综指", "Index")}</button>
                         <button type="button" aria-pressed={portfolio} onClick={() => setView("portfolio")}>{t("持仓", "Portfolio")}</button>
                         <button type="button" aria-pressed={treasury} onClick={() => setView("treasury")}>{t("资金划转", "Transfers")}</button>
-                        <button type="button" aria-pressed={ipoView} onClick={() => setView("ipo")}>{t("IPO 审批", "IPO approvals")}</button>
+                        <button type="button" aria-pressed={ipoView} onClick={() => { setManagedListingId(""); setManagementRequest(value => value + 1); setView("ipo"); }}>{t("企业管理", "Company management")}</button>
                     </nav>
                 </div>
                 <div className="csm-header-tools">
@@ -474,8 +476,11 @@ function MarketWindow({ close, companyRequest }: { close: () => void; companyReq
             </div>
             <main className="csm-exchange-body">
                 {portfolio && <PortfolioSummary cash={cash} holdings={filtered} />}
-                {ipoView ? <IpoPanel manual={overview.manualIpo === true} sectors={sectors} formatPrice={money} getProductName={key => productLabel(t, translate, key)}
-                    aliasLimit={snapshot.aliasLimit} locate={(id, name) => locateBranch(id, false, name)} locatingId={pendingFocus?.id} focusError={focusError} /> : indexView ? <MarketIndexPanel title={indexTitle} summary={overview.marketSummary} sectors={sectors}
+                {ipoView ? <CompanyManagement key={managementRequest} initialListingId={managedListingId} listings={listings} sectors={sectors}
+                    automatic={overview.manualIpo !== true} formatCash={wholeMoney} formatCount={count}
+                    openHolding={id => { setSelection(id); setView("portfolio"); }}
+                    ipo={<IpoPanel manual={overview.manualIpo === true} sectors={sectors} formatPrice={money} getProductName={key => productLabel(t, translate, key)}
+                        aliasLimit={snapshot.aliasLimit} locate={(id, name) => locateBranch(id, false, name)} locatingId={pendingFocus?.id} focusError={focusError} />} /> : indexView ? <MarketIndexPanel title={indexTitle} summary={overview.marketSummary} sectors={sectors}
                     formatCash={wholeMoney} formatCompactCash={displayWholeMoney} openListing={openNewsListing}
                     openIndustry={openIndustry} getProductName={key => productLabel(t, translate, key)} /> : treasury
                     ? <TreasuryPanel cash={cash} state={snapshot.treasury} dividend={snapshot.dividend} dividendsEnabled={snapshot.dividendsEnabled !== false} /> : !portfolio && directory !== null
@@ -563,6 +568,7 @@ function MarketWindow({ close, companyRequest }: { close: () => void; companyReq
                             {!warehouse && (selected ? <CompanyDetail key={selected.id} listing={selected} business={businessMix.get(selected.id)}
                                     aliasLimit={snapshot.aliasLimit} hint={snapshot.valuationHint ?? ValuationHint.Band} locate={() => locateBranch(selected.id, false)} locatePending={Boolean(pendingFocus)}
                                     locateFailed={focusError === selected.id}
+                                    manage={() => { setManagedListingId(selected.id); setManagementRequest(value => value + 1); setView("ipo"); }}
                                     bars={chart.id === selected.id ? chart.bars : []} /> : <div className="csm-empty">
                                     {portfolio ? t("从行情页选择一家公司即可买入。", "Choose a company on the Market tab to buy shares.") : t("选中一只上市股票可查看走势图。", "Choose a listed stock to view its chart.")}
                                 </div>)}
@@ -819,8 +825,8 @@ function BusinessBreakdown({ main, business, expanded, toggle }: {
     </div>;
 }
 
-function CompanyDetail({ listing, bars, business, aliasLimit, hint, locate, locatePending, locateFailed }: {
-    listing: Listing; bars: PriceBar[]; business?: BusinessMix; aliasLimit: number; hint: ValuationHint; locate: () => void; locatePending: boolean; locateFailed: boolean;
+function CompanyDetail({ listing, bars, business, aliasLimit, hint, locate, locatePending, locateFailed, manage }: {
+    listing: Listing; bars: PriceBar[]; business?: BusinessMix; aliasLimit: number; hint: ValuationHint; locate: () => void; locatePending: boolean; locateFailed: boolean; manage: () => void;
 }) {
     const t = useMarketText();
     const sectors = useMemo(() => marketSectors(t), [t]);
@@ -888,7 +894,7 @@ function CompanyDetail({ listing, bars, business, aliasLimit, hint, locate, loca
                     <div><small>{valueLabel}</small><strong>{value}</strong></div>
                 </div>
                 {listing.active && <ValuationFactors hint={hint} estimate={listing.valuation} dividendRate={listing.monthlyDividendRate} />}
-                <ReliefPanel listingId={listing.id} format={wholeMoney} />
+                <button className="csm-relief-toggle" type="button" onClick={manage}>{t("管理企业", "Manage company")}</button>
             </div>
         </>
     );
