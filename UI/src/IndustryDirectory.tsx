@@ -141,21 +141,23 @@ export function IndustryDirectory({ industries, listings, production, sectors, w
                 </button>;
             })}
         </div>
-        <div className="csm-subsector-line csm-subsector-labels csm-table-head">
-            <div className="csm-subsector-columns">
-                <span>{t("细分行业", "Industry")}</span>
-                <span>{t("上市 / 经营品牌", "Listed / local brands")}</span>
-                <span>{t("在岗", "Employees")}</span>
-                <button className="csm-table-sort" type="button" onClick={() => setAscending(value => !value)}
-                    aria-label={ascending ? t("周期涨跌，当前升序", "Period change, ascending") : t("周期涨跌，当前降序", "Period change, descending")}
-                    title={t("交易中个股的平均周期涨跌", "Mean period change of trading stocks")}>
-                    {`${t("周期涨跌", "Period change")} ${ascending ? "↑" : "↓"}`}
-                </button>
-                <span>{t("状态", "Status")}</span>
-            </div>
-            <span className="csm-subsector-watch">{t("关注", "Watch")}</span>
-        </div>
         <div className="csm-subsector-scroll">
+            <div className="csm-subsector-line csm-subsector-labels csm-table-head">
+                <div className="csm-subsector-columns">
+                    <span className="csm-subsector-column-name">{t("细分行业", "Industry")}</span>
+                    <span className="csm-subsector-column-brands">{t("上市 / 经营品牌", "Listed / local brands")}</span>
+                    <span className="csm-subsector-column-employment">{t("在岗", "Employees")}</span>
+                    <div className="csm-subsector-column-change">
+                        <button className="csm-table-sort" type="button" onClick={() => setAscending(value => !value)}
+                            aria-label={ascending ? t("周期涨跌，当前升序", "Period change, ascending") : t("周期涨跌，当前降序", "Period change, descending")}
+                            title={t("交易中个股的平均周期涨跌", "Mean period change of trading stocks")}>
+                            {`${t("周期涨跌", "Period change")} ${ascending ? "↑" : "↓"}`}
+                        </button>
+                    </div>
+                    <span className="csm-subsector-column-status">{t("状态", "Status")}</span>
+                </div>
+                <span className="csm-subsector-watch">{t("关注", "Watch")}</span>
+            </div>
             {rows.map(({ row, key, name, change, status }) => {
                 const favorite = watched.has(key);
                 const fullName = `${sectors[row.sector].name} · ${name}`;
@@ -164,20 +166,20 @@ export function IndustryDirectory({ industries, listings, production, sectors, w
                 const changeTone = change === null || change === 0 ? undefined : change > 0 ? "rise" : "fall";
                 return <div key={key} className="csm-subsector-line csm-table-row">
                     <button className="csm-subsector-columns csm-table-cell" type="button" onClick={() => openIndustry(row.sector, row.product)}>
-                        <span className="csm-subsector-name" title={fullName} aria-label={fullName}>
+                        <span className="csm-subsector-name csm-subsector-column-name" title={fullName} aria-label={fullName}>
                             <i className="csm-dot" style={{ backgroundColor: sectors[row.sector].color }} />
                             <strong>{name}</strong>
                         </span>
-                        <span>{`${formatCount(row.listedBrands)} / ${formatCount(row.localBrands)}`}</span>
-                        <span className="csm-subsector-employment" title={employer ?
+                        <span className="csm-subsector-column-brands">{`${formatCount(row.listedBrands)} / ${formatCount(row.localBrands)}`}</span>
+                        <span className="csm-subsector-employment csm-subsector-column-employment" title={employer ?
                             t("相当于当前筛选中用工最多细分的 {0}%", "{0}% of the largest industry by employment in this view", Math.round(workerShare)) : undefined}>
                             <span>{formatCount(row.workers)}</span>
                             <span className="csm-subsector-employment-track" aria-hidden="true">
                                 <i style={{ width: `${workerShare}%`, backgroundColor: sectors[row.sector].color }} />
                             </span>
                         </span>
-                        <span><span className="csm-badge" data-tone={changeTone}>{change === null ? "—" : formatChange(change)}</span></span>
-                        <span><span className="csm-badge" data-tone={status?.tone} title={status?.label}>{status?.label ?? "—"}</span></span>
+                        <span className="csm-subsector-column-change"><span className="csm-badge" data-tone={changeTone}>{change === null ? "—" : formatChange(change)}</span></span>
+                        <span className="csm-subsector-column-status"><span className="csm-badge" data-tone={status?.tone} title={status?.label}>{status?.label ?? "—"}</span></span>
                     </button>
                     <button className="csm-subsector-watch csm-button csm-segment" type="button" aria-pressed={favorite}
                         aria-label={watchLabel} title={watchLabel} onClick={() => setWatched(row.sector, row.product, !favorite)}>

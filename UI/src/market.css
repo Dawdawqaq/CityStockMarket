@@ -731,7 +731,8 @@
     display: flex;
     align-items: center;
 }
-.csm-table-head.csm-subsector-labels { padding: 0; }
+.csm-table-head.csm-subsector-labels { position: sticky; top: 0; z-index: 1; padding: 0; background-color: var(--csm-header-bg); }
+.csm-subsector-labels > .csm-subsector-columns { border: 1px solid transparent; }
 .csm-subsector-heading { padding-bottom: 8rem; }
 .csm-subsector-heading h2 { flex: 1 1 0; font-size: var(--csm-font-title); }
 .csm-window .csm-subsector-back {
@@ -758,18 +759,26 @@
     text-align: left;
     padding: 8rem 10rem;
 }
-.csm-subsector-columns > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.csm-subsector-columns > :nth-child(1) { flex: 0 0 30%; width: 30%; }
-.csm-subsector-columns > :nth-child(2) { flex: 0 0 19%; width: 19%; text-align: right; padding-right: 8rem; }
-.csm-subsector-columns > :nth-child(3) { flex: 0 0 14%; width: 14%; text-align: right; padding-right: 8rem; }
-.csm-subsector-columns > :nth-child(4) { flex: 0 0 17%; width: 17%; text-align: right; padding-right: 8rem; }
-.csm-subsector-columns > :nth-child(5) { flex: 0 0 20%; width: 20%; text-align: right; }
-.csm-window .csm-subsector-labels button { text-align: right; color: var(--csm-accent); background-color: transparent; padding: 6rem 10rem; white-space: nowrap; }
+.csm-subsector-columns > * {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+}
+.csm-subsector-column-name { flex: 0 0 30%; width: 30%; }
+.csm-subsector-column-brands { flex: 0 0 19%; width: 19%; }
+.csm-subsector-column-employment { flex: 0 0 14%; width: 14%; justify-content: flex-end; padding-right: 8rem; }
+.csm-subsector-column-change { flex: 0 0 17%; width: 17%; justify-content: flex-end; padding-right: 8rem; }
+.csm-subsector-column-status { flex: 0 0 20%; width: 20%; padding-left: 8rem; }
+.csm-window .csm-subsector-labels button { color: var(--csm-accent); white-space: nowrap; }
 .csm-subsector-name strong { overflow: hidden; text-overflow: ellipsis; }
 .csm-subsector-watch, .csm-window button.csm-subsector-watch {
+    display: flex;
+    align-items: center;
+    justify-content: center;
     flex: 0 0 70rem;
     width: 70rem;
-    text-align: center;
 }
 .csm-window button.csm-subsector-watch:hover, .csm-window button.csm-subsector-watch:focus { border-color: var(--csm-accent); }
 .csm-subsector-empty { padding: 16rem 8rem; color: var(--csm-muted); }
