@@ -23,6 +23,8 @@ namespace CityStockMarket
     public sealed partial class StockMarketUiSystem : UISystemBase
     {
         private const string Group = "cityStockMarket";
+        private const string IndustryWatchPreference = "CityStockMarket.IndustryWatch";
+        private ValueBinding<string> watchedIndustries;
         private static readonly JsonSerializerSettings UiJsonSettings = new JsonSerializerSettings
         {
             NullValueHandling = NullValueHandling.Ignore
@@ -108,6 +110,8 @@ namespace CityStockMarket
             AddBinding(monthlyChart = BindJson("monthlyChart", ReadMonthlyChart));
             AddBinding(overview = BindJson("overview", ReadOverview));
             AddBinding(ipoQueue = BindJson("ipoQueue", market.ReadIpoQueue));
+            AddBinding(watchedIndustries = new ValueBinding<string>(Group, "watchedIndustries", UnityEngine.PlayerPrefs.GetString(IndustryWatchPreference, string.Empty)));
+            AddBinding(new TriggerBinding<int, string, bool>(Group, "setIndustryWatch", OnSetIndustryWatch));
             AddBinding(ipoStatus = new ValueBinding<string>(Group, "ipoStatus", string.Empty));
             AddBinding(new TriggerBinding<string, int, int, string>(Group, "approveIpo", OnApproveIpo));
             AddBinding(businessDetail = BindJson("businessDetail", ReadBusinessDetail));
@@ -134,6 +138,27 @@ namespace CityStockMarket
             AddBinding(new TriggerBinding<int, bool, int>(Group, "transferTreasury", OnTreasuryTransfer));
             AddBinding(new TriggerBinding<string, bool>(Group, "selectRelief", OnSelectRelief));
             AddBinding(new TriggerBinding<string, int, bool, int>(Group, "payRelief", OnPayRelief));
+        }
+
+        private void OnSetIndustryWatch(int sectorValue, string product, bool watched)
+        {
+            var sector = (Sector)sectorValue;
+            if (sector == Sector.Storage || string.IsNullOrEmpty(product) || product == StockMarketSystem.SectorTotal ||
+                product.IndexOfAny(new[] { ',', ':' }) >= 0 || !market.Industries.ContainsKey((sector, product)))
+                return;
+
+            var values = new HashSet<string>(
+                UnityEngine.PlayerPrefs.GetString(IndustryWatchPreference, string.Empty)
+                    .Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries), StringComparer.Ordinal);
+            string key = FormattableString.Invariant($"{sectorValue}:{product}");
+            bool changed = watched ? values.Add(key) : values.Remove(key);
+            if (!changed)
+                return;
+
+            string updated = string.Join(",", values.OrderBy(value => value, StringComparer.Ordinal));
+            UnityEngine.PlayerPrefs.SetString(IndustryWatchPreference, updated);
+            UnityEngine.PlayerPrefs.Save();
+            watchedIndustries.Update(updated);
         }
 
         private RawValueBinding BindJson(string name, Func<object> read) =>

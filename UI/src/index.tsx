@@ -10,6 +10,7 @@ import { FloatingButton, Tooltip } from "cs2/ui";
 import { BusinessChart } from "./BusinessChart";
 import { MarketIndexPanel, MonthlyStockChart, TimeRangeSwitch, labelMonth, type MarketSummary } from "./GrowthChart";
 import { ReliefPanel } from "./ReliefPanel";
+import { IndustryDirectory, industryKey } from "./IndustryDirectory";
 import { IpoPanel } from "./IpoPanel";
 import { NewsTicker } from "./NewsTicker";
 import candlesIcon from "./CityStockMarketCandles.png";
@@ -157,6 +158,7 @@ const marketSectors = (t: MarketText) => [
     { name: t("仓储", "Warehousing"), color: "#a9bdcb", canList: false }
 ];
 const marketGroup = "cityStockMarket";
+const watchedIndustriesBinding = bindValue<string>(marketGroup, "watchedIndustries", "");
 const cityScreen = 0;
 const activeScreen = bindValue("game", "activeScreen", cityScreen);
 const cityNameBinding = bindValue("toolbarBottom", "cityName", "");
@@ -348,6 +350,10 @@ function MarketWindow({ close, companyRequest }: { close: () => void; companyReq
     const businessMix = useMemo(() => getBusinessMix(overview.businesses), [overview.businesses]);
     const [manualView, setView] = useState<"market" | "portfolio" | "treasury" | "index" | "ipo" | null>(null);
     const view = manualView ?? (presentation.view === 1 ? "index" : presentation.view === 2 ? "portfolio" : "market");
+    const [directory, setDirectory] = useState<"all" | "watched" | null>(null);
+    const watchedText = useValue(watchedIndustriesBinding);
+    const watched = useMemo(() => new Set((watchedText ?? "").split(",").filter(Boolean)), [watchedText]);
+    const watchedRows = useMemo(() => industries.filter(item => watched.has(industryKey(item.sector, item.product))), [industries, watched]);
     const [sector, setSector] = useState(-1);
     const [product, setProduct] = useState<string | null>(null);
     const [selection, setSelection] = useState("");
@@ -357,6 +363,7 @@ function MarketWindow({ close, companyRequest }: { close: () => void; companyReq
         const id = companyRequest.slice(companyRequest.indexOf("|") + 1);
         if (!listings.some(listing => listing.id === id)) return;
         appliedCompanyRequest.current = companyRequest;
+        setDirectory(null);
         setView("market");
         setSector(-1);
         setProduct(null);
@@ -386,7 +393,7 @@ function MarketWindow({ close, companyRequest }: { close: () => void; companyReq
     const listingHint = t("新增上市目标上限 {0} 只。非仓储品牌须{1}。{2}已有股票保留。", "Target for new listings: {0}. Brands outside warehousing need {1}. {2} Existing listings are retained.", listingLimit, thresholdHint, selectionHint);
     // 从筛选结果确定详情对象，防止行情排名变化时切换交易标的。
     const selected = filtered.find(item => item.id === selection) ?? filtered[0];
-    const selectedId = treasury || indexView || ipoView ? "" : selected?.id ?? "";
+    const selectedId = treasury || indexView || ipoView || (view === "market" && directory !== null) ? "" : selected?.id ?? "";
     useEffect(() => { trigger(marketGroup, "selectChart", selectedId); }, [selectedId]);
     useEffect(() => {
         if (!pendingFocus || branchFocus.request !== pendingFocus.request) return;
@@ -410,6 +417,7 @@ function MarketWindow({ close, companyRequest }: { close: () => void; companyReq
     function openNewsListing(id: string) {
         if (!listings.some(listing => listing.id === id)) return;
         setView("market");
+        setDirectory(null);
         changeSector(-1);
         setSelection(id);
     }
@@ -417,6 +425,7 @@ function MarketWindow({ close, companyRequest }: { close: () => void; companyReq
     function openIndustry(nextSector: number, nextProduct?: string) {
         if (!industries.some(item => item.sector === nextSector && item.product === "*")) return;
         setView("market");
+        setDirectory(null);
         setSector(nextSector);
         setProduct(nextProduct && industries.some(item => item.sector === nextSector && item.product === nextProduct) ? nextProduct : null);
         setSelection("");
@@ -443,7 +452,7 @@ function MarketWindow({ close, companyRequest }: { close: () => void; companyReq
                 <div className="csm-header-navigation">
                     <h1 title={marketTitle}>{marketTitle}</h1>
                     <nav className="csm-tabs" aria-label={t("股市视图", "Market views")}>
-                        <button type="button" aria-pressed={view === "market"} onClick={() => setView("market")}>{t("行情", "Market")}</button>
+                        <button type="button" aria-pressed={view === "market"} onClick={() => { setDirectory(null); setView("market"); }}>{t("行情", "Market")}</button>
                         <button type="button" aria-pressed={indexView} onClick={() => setView("index")}>{t("综指", "Index")}</button>
                         <button type="button" aria-pressed={portfolio} onClick={() => setView("portfolio")}>{t("持仓", "Portfolio")}</button>
                         <button type="button" aria-pressed={treasury} onClick={() => setView("treasury")}>{t("资金划转", "Transfers")}</button>
@@ -465,7 +474,13 @@ function MarketWindow({ close, companyRequest }: { close: () => void; companyReq
                     aliasLimit={snapshot.aliasLimit} locate={(id, name) => locateBranch(id, false, name)} locatingId={pendingFocus?.id} focusError={focusError} /> : indexView ? <MarketIndexPanel title={indexTitle} summary={overview.marketSummary} sectors={sectors}
                     formatCash={wholeMoney} formatCompactCash={displayWholeMoney} openListing={openNewsListing}
                     openIndustry={openIndustry} getProductName={key => productLabel(t, translate, key)} /> : treasury
-                    ? <TreasuryPanel cash={cash} state={snapshot.treasury} dividend={snapshot.dividend} dividendsEnabled={snapshot.dividendsEnabled !== false} /> : <div className="csm-body">
+                    ? <TreasuryPanel cash={cash} state={snapshot.treasury} dividend={snapshot.dividend} dividendsEnabled={snapshot.dividendsEnabled !== false} /> : !portfolio && directory !== null
+                    ? <IndustryDirectory key={directory} industries={industries} listings={listings} production={overview.production}
+                        sectors={sectors} watched={watched} initiallyWatched={directory === "watched"}
+                        getProductName={key => productLabel(t, translate, key)} formatCount={count} formatChange={percent}
+                        openIndustry={openIndustry} setWatched={(nextSector, nextProduct, favorite) =>
+                            trigger(marketGroup, "setIndustryWatch", nextSector, nextProduct, favorite)} close={() => setDirectory(null)} />
+                    : <div className="csm-body">
                     <aside className={`csm-list${portfolio ? " csm-holdings" : ""}`} aria-label={portfolio ? t("我的持仓", "My portfolio") : warehouse ? t("仓储筛选", "Warehouse filters") : t("上市公司", "Listed companies")}>
                         {!portfolio && <div className="csm-legend" aria-label={t("行业图例和筛选", "Sector filters and legend")}>
                             <button type="button" aria-pressed={sector === -1} onClick={() => changeSector(-1)}>{t("全部", "All")}</button>
@@ -474,6 +489,19 @@ function MarketWindow({ close, companyRequest }: { close: () => void; companyReq
                                     <i className="csm-dot" style={{ backgroundColor: item.color }} />{item.name}
                                 </button>
                             )}
+                        </div>}
+                        {!portfolio && <div className="csm-subsector-shortcuts">
+                            <button className="csm-subsector-entry" type="button" onClick={() => setDirectory("all")}>{t("全部细分", "All industries")}</button>
+                            {watchedRows.slice(0, 3).map(item => {
+                                const name = productLabel(t, translate, item.product);
+                                const label = `${sectors[item.sector].name} · ${name}`;
+                                return <button key={industryKey(item.sector, item.product)} type="button" title={label} aria-label={label}
+                                    aria-pressed={sector === item.sector && activeProduct === item.product} onClick={() => openIndustry(item.sector, item.product)}>
+                                    <i className="csm-dot" style={{ backgroundColor: sectors[item.sector].color }} />{name}
+                                </button>;
+                            })}
+                            {watchedRows.length > 3 && <button type="button" aria-label={t("查看全部已关注细分", "View all watched industries")}
+                                onClick={() => setDirectory("watched")}>{`+${watchedRows.length - 3}`}</button>}
                         </div>}
                         {!portfolio && sector < 0 && <div className="csm-industry">
                             {sampled ? <IndustryCounts brands={localBrands} listed={listings.length} hint={listingHint} /> : <small>{t("等待本市企业数据", "Waiting for local business data")}</small>}
