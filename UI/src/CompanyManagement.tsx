@@ -97,37 +97,37 @@ export function CompanyManagement({ initialListingId, listings, sectors, automat
     const currentMargin = company ? margin(company) : null;
     return <section className="csm-management">
         <nav className="csm-management-nav" aria-label={t("企业管理", "Company management")}>
-            <button type="button" aria-pressed={view === "listed"} onClick={() => { setConfirm(null); setQuery(""); setView("listed"); }}>{t("已上市 {0}", "Listed {0}", listings.length)}</button>
-            <button type="button" aria-pressed={view === "ipo"} onClick={() => { setConfirm(null); setView("ipo"); }}>{t("待上市", "IPO candidates")}</button>
-            <button type="button" aria-pressed={view === "suspended"} onClick={() => { setConfirm(null); setQuery(""); setView("suspended"); }}>{t("已退市 {0}", "Delisted {0}", suspended.length)}</button>
+            <button className="csm-button csm-segment" type="button" aria-pressed={view === "listed"} onClick={() => { setConfirm(null); setQuery(""); setView("listed"); }}>{t("已上市 {0}", "Listed {0}", listings.length)}</button>
+            <button className="csm-button csm-segment" type="button" aria-pressed={view === "ipo"} onClick={() => { setConfirm(null); setView("ipo"); }}>{t("待上市", "IPO candidates")}</button>
+            <button className="csm-button csm-segment" type="button" aria-pressed={view === "suspended"} onClick={() => { setConfirm(null); setQuery(""); setView("suspended"); }}>{t("已退市 {0}", "Delisted {0}", suspended.length)}</button>
         </nav>
-        {feedback && <div className="csm-management-receipt" role="status">{feedback}</div>}
+        {feedback && <div className="csm-management-receipt csm-surface" role="status">{feedback}</div>}
         {view === "ipo" ? ipo : <div className="csm-body csm-ipo">
             <aside className="csm-list">
                 <div className="csm-management-search">
-                    <input type="text" aria-label={t("搜索企业", "Search companies")}
+                    <input className="csm-input" type="text" aria-label={t("搜索企业", "Search companies")}
                         placeholder={view === "listed" ? t("搜索企业或股票代码…", "Search name or ticker…") : t("搜索已退市企业…", "Search delisted companies…")}
                         value={query} onChange={event => { setQuery(event.target.value); setConfirm(null); }} />
                 </div>
-                <div className="csm-row csm-labels csm-management-list-row">
+                <div className="csm-row csm-labels csm-management-list-row csm-table-head">
                     <span className="csm-brand">{t("企业", "Company")}</span>
-                    {view === "listed" ? columns.map(({ field, label }) => <SortHeader key={field} className="csm-management-number" label={label}
+                    {view === "listed" ? columns.map(({ field, label }) => <SortHeader key={field} className="csm-management-number csm-number" label={label}
                         direction={sort.field === field ? sort.direction : undefined}
                         onClick={() => setSort(current => ({ field, direction: current.field === field && current.direction === "descending" ? "ascending" : "descending" }))} />)
-                        : <small>{t("暂停上市资格", "Listing suspended")}</small>}
+                        : <small className="csm-badge" data-tone="warning">{t("暂停上市资格", "Listing suspended")}</small>}
                 </div>
                 <div className="csm-list-scroll">
                     {rows.map(row =>
-                        <button key={row.id} type="button" className="csm-row csm-stock csm-management-list-row" aria-pressed={selected?.id === row.id}
+                        <button key={row.id} type="button" className="csm-row csm-stock csm-management-list-row csm-table-row" aria-pressed={selected?.id === row.id}
                             onClick={() => { select(row.id); setConfirm(null); }}>
                             <span className="csm-brand">
                                 {isManagedListing(row) && <i className="csm-dot" style={{ backgroundColor: sectors[row.sector]?.color }} />}
                                 <span className="csm-brand-title" title={row.name}>{row.name}</span>
                             </span>
                             {isManagedListing(row) && <>
-                                <span className="csm-management-number">{formatCount(row.workers)}</span>
-                                <span className="csm-management-number">{formatCount(row.locations)}</span>
-                                <span className="csm-management-number">{margin(row) == null ? "—" : `${margin(row)?.toFixed(1)}%`}</span>
+                                <span className="csm-management-number csm-number">{formatCount(row.workers)}</span>
+                                <span className="csm-management-number csm-number">{formatCount(row.locations)}</span>
+                                <span className="csm-management-number csm-number">{margin(row) == null ? "—" : `${margin(row)?.toFixed(1)}%`}</span>
                             </>}
                         </button>)}
                     {!selected && <p className="csm-empty">{query.trim() ? t("没有匹配的企业。", "No matching companies.") : view === "listed" ? t("暂无上市企业。", "No listed companies.") : t("暂无主动退市企业。", "No voluntarily delisted companies.")}</p>}
@@ -137,11 +137,11 @@ export function CompanyManagement({ initialListingId, listings, sectors, automat
                 {selected && <div className="csm-ipo-heading">
                     <h2 title={selected.name}>{selected.name}</h2>
                     {company && <div className="csm-company-actions">
-                        <button type="button" onClick={() => openMarket(company.id)}>{t("查看行情", "View quote")}</button>
+                        <button className="csm-button" type="button" onClick={() => openMarket(company.id)}>{t("查看行情", "View quote")}</button>
                     </div>}
                 </div>}
                 {company && <>
-                    <div className="csm-treasury-balances">
+                    <div className="csm-treasury-balances csm-stat-group">
                         <div className="csm-treasury-metric"><span>{t("板块与席位", "Sector and seat")}</span><strong>{sectors[company.sector]?.name}</strong>
                             <small>{company.exemptFromSlots ? t("不占活跃席位", "No active seat occupied") : t("占用 1 个席位", "Occupies one seat")}</small></div>
                         <div className="csm-treasury-metric"><span>{t("营业点 / 在岗", "Locations / staff")}</span>
@@ -155,21 +155,21 @@ export function CompanyManagement({ initialListingId, listings, sectors, automat
                         <strong>{t("主动退市", "Voluntary delisting")}</strong>
                         {company.shares > 0 ? <>
                             <p>{t("请先处理全部持仓。停牌股票须等待恢复交易或满足清算条件。", "Close the position first. For halted shares, wait for trading to resume or for liquidation eligibility.")}</p>
-                            <button type="button" onClick={() => openHolding(company.id)}>{company.active ? t("前往持仓处理", "Manage position") : t("查看停牌持仓", "Review halted position")}</button>
+                            <button className="csm-button" type="button" onClick={() => openHolding(company.id)}>{company.active ? t("前往持仓处理", "Manage position") : t("查看停牌持仓", "Review halted position")}</button>
                         </> : confirm?.id === company.id && confirm.ticker === company.ticker ? <>
-                            <p>{t("退市会清除个股行情历史并暂停该品牌的上市资格。企业继续在城内经营。", "Delisting clears its stock history and blocks relisting. The business continues operating in the city.")}</p>
+                            <p data-tone="warning">{t("退市会清除个股行情历史并暂停该品牌的上市资格。企业继续在城内经营。", "Delisting clears its stock history and blocks relisting. The business continues operating in the city.")}</p>
                             <p>{automatic ? t("自动补位在下一轮采样发生，仍受容量和板块配额限制。", "Automatic admission resumes next sample, subject to seat and sector limits.")
                                 : t("退市后可按当前席位和板块配额审批其他企业。", "After delisting, you can approve candidates under current seat and sector limits.")}</p>
-                            <button type="button" onClick={() => setConfirm(null)}>{t("取消", "Cancel")}</button>
-                            <button type="button" data-action="liquidate" disabled={Boolean(pending)} onClick={() => submit(company, false, confirm.ticker)}>{t("确认退市", "Confirm delisting")}</button>
-                        </> : <button type="button" disabled={Boolean(pending)} onClick={() => setConfirm(company)}>{t("申请退市", "Review delisting")}</button>}
+                            <button className="csm-button" type="button" onClick={() => setConfirm(null)}>{t("取消", "Cancel")}</button>
+                            <button className="csm-button csm-button--primary" type="button" data-action="liquidate" disabled={Boolean(pending)} onClick={() => submit(company, false, confirm.ticker)}>{t("确认退市", "Confirm delisting")}</button>
+                        </> : <button className="csm-button" type="button" disabled={Boolean(pending)} onClick={() => setConfirm(company)}>{t("申请退市", "Review delisting")}</button>}
                     </div>
                 </>}
                 {view === "suspended" && selected && <div className="csm-management-action">
-                    <strong>{t("上市资格已暂停", "Listing eligibility suspended")}</strong>
+                    <strong className="csm-badge" data-tone="warning">{t("上市资格已暂停", "Listing eligibility suspended")}</strong>
                     <p>{automatic ? t("恢复资格后，交易所从下一轮采样起按当前门槛和席位自动评估。", "After restoration, automatic admission will review the brand from the next sample under current rules.")
                         : t("恢复资格后，达标企业会在下一轮采样进入「待上市」，由你审批。", "After restoration, the brand reappears in IPO candidates on the next sample if eligible.")}</p>
-                    <button type="button" disabled={Boolean(pending)} onClick={() => submit(selected, true, 0)}>{t("恢复上市资格", "Restore listing eligibility")}</button>
+                    <button className="csm-button" type="button" disabled={Boolean(pending)} onClick={() => submit(selected, true, 0)}>{t("恢复上市资格", "Restore listing eligibility")}</button>
                 </div>}
             </section>
         </div>}

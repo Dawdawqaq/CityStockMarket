@@ -115,7 +115,7 @@ export const BusinessChart = memo(function BusinessChart({ listingId, main, sect
                     <div className="csm-business-ring-center"><small>{byLocations ? t("营业点", "Locations") : t("在岗人数", "Staff")}</small><strong>{total}</strong></div>
                 </div>
                 <div className="csm-business-legend" aria-label={t("细分业务图例", "Business breakdown legend")} onMouseLeave={() => setHovered(null)}>
-                    {outer.map(item => <button key={item.key} type="button" className="csm-business-legend-item"
+                    {outer.map(item => <button key={item.key} type="button" className="csm-business-legend-item csm-table-row"
                         title={item.label} aria-label={t("{0}，在岗 {1}，营业点 {2}，占比 {3}", "{0}, staff {1}, locations {2}, share {3}", item.label, item.workers, item.locations, allocation(item))}
                         data-active={item.key === activeKey} onMouseEnter={() => setHovered(item.key)} onFocus={() => setFocused(item.key)}
                         onBlur={() => setFocused(null)} onClick={() => setFocused(item.key)}>

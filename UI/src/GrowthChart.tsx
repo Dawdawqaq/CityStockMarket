@@ -58,8 +58,8 @@ const movementClass = (value?: number) => !value ? "" : value > 0 ? "csm-up" : "
 export function TimeRangeSwitch({ history, change }: { history: boolean; change: (history: boolean) => void }) {
     const t = useMarketText();
     return <div className="csm-time-range" role="group" aria-label={t("走势时间范围", "Chart time range")}>
-        <button type="button" aria-pressed={!history} onClick={() => change(false)}>{t("近期", "Recent")}</button>
-        <button type="button" aria-pressed={history} onClick={() => change(true)}>{t("历史", "History")}</button>
+        <button className="csm-button csm-segment" type="button" aria-pressed={!history} onClick={() => change(false)}>{t("近期", "Recent")}</button>
+        <button className="csm-button csm-segment" type="button" aria-pressed={history} onClick={() => change(true)}>{t("历史", "History")}</button>
     </div>;
 }
 
@@ -104,7 +104,7 @@ export function MarketIndexPanel({ title, summary, ...overviewProps }: MarketOve
                 </div>
             </div>
         </div>
-        {ready && !data.valid && <p className="csm-index-status" role="status">
+        {ready && !data.valid && <p className="csm-index-status csm-badge" data-tone="warning" role="status">
             {data.baseline ? t("当前样本不足，显示上次有效点位。", "Insufficient current data. Showing the last valid score.") : progress
                 ? t("建基进度 · 在岗 {0}/{1} · 营业点 {2}/{3} · 有效利润点 {4}/{5}", "Index setup · Staff {0}/{1} · Locations {2}/{3} · Profit samples {4}/{5}", progress.workers, progress.minWorkers, progress.locations, progress.minLocations, progress.reporting, progress.minReporting)
                 : t("等待首个有效经营样本。", "Waiting for the first valid business sample.")}
@@ -127,28 +127,28 @@ function MarketOverview({ data, sectors, formatCash, formatCompactCash, openList
         [t("上市盈亏", "Listing results"), t("盈 {0} 家 · 亏 {1} 家", "Profit {0} · Loss {1}", data.profitable, data.unprofitable)]
     ];
     return <section className="csm-market-overview" aria-label={t("全市经营概况", "City business overview")}>
-        <dl className="csm-market-metrics">
+        <dl className="csm-market-metrics csm-stat-group">
             {metrics.map(([label, value, fullValue, tone]) => <div key={label}><dt>{label}</dt><dd className={tone} title={fullValue ?? value}>{value}</dd></div>)}
         </dl>
         {data.clues && (data.clues.length > 0 || data.stage > 0) && <div className="csm-economy-clues" aria-label={t("经营线索", "Economic signals")}>
-            {data.clues.length === 0 && <span>{t("暂无明显经营线索", "No notable signals")}</span>}
+            {data.clues.length === 0 && <span className="csm-badge">{t("暂无明显经营线索", "No notable signals")}</span>}
             {data.clues.map(clue => {
-                if (clue.kind === "workforce") return <span key={clue.kind}
+                if (clue.kind === "workforce") return <span className="csm-badge" data-tone="warning" key={clue.kind}
                     title={t("全市非仓储在岗 {0} / {1} 岗位。可检查本地劳动力、通勤与岗位所需教育。", "Non-warehouse businesses employ {0} people in {1} jobs. Check local labor supply, transport and education requirements.", gameNumber(clue.workers), gameNumber(clue.jobs))}>
                     {t("用工偏紧 · 在岗率 {0}%", "Staffing pressure · Fill rate {0}%", Math.round(100 * clue.workers / clue.jobs))}</span>;
-                if (clue.kind === "tax") return <button key={clue.kind} type="button" onClick={() => openIndustry(clue.sector)}
+                if (clue.kind === "tax") return <button className="csm-badge" data-tone="loss" key={clue.kind} type="button" onClick={() => openIndustry(clue.sector)}
                     title={t("该板块有税率和利润样本的上市股，平均税率 {0}%，平均利润率 {1}。", "Listed businesses with tax and profit samples average {0}% tax and {1} margin.", clue.tax.toFixed(1), signedPercent(clue.margin * 100))}>
                     {t("{0} · 均税 {1}%｜亏损", "{0} · Avg. tax {1}% · Loss", sectors[clue.sector]?.name ?? t("板块", "Sector"), clue.tax.toFixed(1))}</button>;
-                return <button key={clue.kind} type="button" onClick={() => openIndustry(clue.sector, clue.product)}
+                return <button className="csm-badge" data-tone="gap" key={clue.kind} type="button" onClick={() => openIndustry(clue.sector, clue.product)}
                     title={t("本地产量低于消耗 {0}%，可查看细分行业的生产与消耗。部分缺口可能由进口补足。", "Local production is {0}% below consumption. Review product supply and demand. Imports may cover part of the shortfall.", Math.round(clue.gap * 100))}>
                     {t("本地供给缺口 · {0} {1}%", "Local supply gap · {0} {1}%", getProductName(clue.product), Math.round(clue.gap * 100))}</button>;
             })}
         </div>}
         <div className="csm-market-summary-grid">
-            <div className="csm-market-sectors">
+            <div className="csm-market-sectors csm-surface">
                 <h3>{t("板块景气", "Sector performance")}</h3>
                 <div role="table" aria-label={t("板块景气统计", "Sector performance table")}>
-                    <div role="row" className="csm-market-sector-row csm-market-sector-heading">
+                    <div role="row" className="csm-market-sector-row csm-market-sector-heading csm-table-head">
                         <span role="columnheader">{t("板块", "Sector")}</span><span role="columnheader">{t("在岗占比", "Share of staff")}</span><span role="columnheader">{t("上市", "Listed")}</span>
                         <span role="columnheader">{t("平均利润率", "Avg. margin")}</span><span role="columnheader">{t("周期涨跌", "Period change")}</span>
                     </div>
@@ -156,7 +156,7 @@ function MarketOverview({ data, sectors, formatCash, formatCompactCash, openList
                         const sector = sectors[row.sector];
                         if (!sector || sector.canList === false) return null;
                         const share = data.workers > 0 ? 100 * row.workers / data.workers : 0;
-                        return <div role="row" key={row.sector} className="csm-market-sector-row">
+                        return <div role="row" key={row.sector} className="csm-market-sector-row csm-table-row">
                             <span role="rowheader"><i className="csm-dot" style={{ backgroundColor: sector.color }} /><span>{sector.name}</span></span>
                             <div role="cell"><span>{share.toFixed(1)}%</span><div className="csm-sector-bar" aria-hidden="true"><i style={{ width: `${share}%`, backgroundColor: sector.color }} /></div></div>
                             <span role="cell">{row.listed}</span><span role="cell" className={movementClass(row.margin)}>{signedPercent(row.margin)}</span>
@@ -165,13 +165,13 @@ function MarketOverview({ data, sectors, formatCash, formatCompactCash, openList
                     })}
                 </div>
             </div>
-            <div className="csm-market-focus">
+            <div className="csm-market-focus csm-surface">
                 <h3>{t("在岗规模前三", "Top 3 by staff")}</h3>
-                {data.leaders.length ? data.leaders.map(item => <button type="button" key={item.id} onClick={() => openListing(item.id)}>
+                {data.leaders.length ? data.leaders.map(item => <button className="csm-table-row" type="button" key={item.id} onClick={() => openListing(item.id)}>
                     <span title={item.name}>{item.name}</span><strong>{t("{0} 人", "{0} staff", gameNumber(item.workers))}</strong></button>) : <small>{t("等待首批品牌上市", "Waiting for initial listings")}</small>}
                 <h3>{t("亏损预警", "Loss alerts")}</h3>
-                {data.warnings.length ? data.warnings.map(item => <button type="button" key={item.id} onClick={() => openListing(item.id)}>
-                    <span title={item.name}>{item.name}</span><strong className="csm-down" title={formatCash(item.profit)}>{formatCompactCash(item.profit)}</strong></button>) : <small>{t("当前暂无亏损预警", "No current loss alerts")}</small>}
+                {data.warnings.length ? data.warnings.map(item => <button className="csm-table-row" type="button" key={item.id} onClick={() => openListing(item.id)}>
+                    <span title={item.name}>{item.name}</span><strong className="csm-badge csm-number" data-tone="loss" title={formatCash(item.profit)}>{formatCompactCash(item.profit)}</strong></button>) : <small>{t("当前暂无亏损预警", "No current loss alerts")}</small>}
             </div>
         </div>
     </section>;

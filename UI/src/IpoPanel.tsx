@@ -131,40 +131,40 @@ export function IpoPanel({ manual, sectors, formatPrice, getProductName, aliasLi
 
     return <div className="csm-body csm-ipo">
         <aside className="csm-list">
-            <div className="csm-ipo-queue-header">
+            <div className="csm-ipo-queue-header csm-surface">
                 <strong>{manual ? t("待审批品牌", "IPO candidates") : t("自动上市 · 系统定价", "Automatic listing · System pricing")}</strong>
                 <span>{t("可用席位 {0} · 候选 {1}", "Open seats {0} · Candidates {1}", queue.openSlots, queue.rows.length)}</span>
             </div>
             <div className="csm-management-search">
-                <input type="text" value={search} disabled={Boolean(pending)} onChange={event => setSearch(event.target.value)}
+                <input className="csm-input" type="text" value={search} disabled={Boolean(pending)} onChange={event => setSearch(event.target.value)}
                     aria-label={t("搜索候选企业", "Search IPO candidates")} placeholder={t("搜索候选企业…", "Search candidates…")} />
             </div>
             <div className="csm-management-filters">
-                <button type="button" aria-pressed={sort === null} disabled={Boolean(pending)} onClick={() => setSort(null)}
+                <button className="csm-button csm-segment" type="button" aria-pressed={sort === null} disabled={Boolean(pending)} onClick={() => setSort(null)}
                     title={t("优先显示当前可上市的企业，再按在岗人数排序。", "Shows candidates ready to list first, then ranks by staffing.")}>{t("推荐排序", "Recommended")}</button>
-                <button type="button" aria-pressed={readyOnly} disabled={Boolean(pending)} onClick={() => setReadyOnly(value => !value)}>
+                <button className="csm-button csm-segment" type="button" aria-pressed={readyOnly} disabled={Boolean(pending)} onClick={() => setReadyOnly(value => !value)}>
                     {manual ? t("仅可审批", "Ready for approval") : t("仅可挂牌", "Ready to list")}
                 </button>
             </div>
-            <div className="csm-row csm-labels csm-management-list-row">
+            <div className="csm-row csm-labels csm-management-list-row csm-table-head">
                 <span className="csm-brand">{t("品牌", "Brand")}</span>
-                <SortHeader className="csm-ipo-arrival" label={t("进入候选", "Queue date")}
+                <SortHeader className="csm-ipo-arrival csm-number" label={t("进入候选", "Queue date")}
                     direction={sort?.field === "arrival" ? sort.direction : undefined} onClick={() => changeSort("arrival")} />
-                <SortHeader className="csm-ipo-price-column" label={t("建议价", "Suggested")}
+                <SortHeader className="csm-ipo-price-column csm-number" label={t("建议价", "Suggested")}
                     direction={sort?.field === "price" ? sort.direction : undefined} onClick={() => changeSort("price")} />
             </div>
             <div className="csm-list-scroll">
-                {rows.map(row => <button className="csm-row csm-stock csm-management-list-row" type="button" key={row.id}
+                {rows.map(row => <button className="csm-row csm-stock csm-management-list-row csm-table-row" type="button" key={row.id}
                     aria-pressed={row.id === candidate?.id} disabled={Boolean(pending)} onClick={() => { setSelectedId(row.id); setDraft(null); setFeedback(""); }}>
                     <span className="csm-brand">
                         <i className="csm-dot" style={{ backgroundColor: sectors[row.sector]?.color }} />
                         <span className="csm-ipo-candidate-name">
                             <span className="csm-brand-title" title={candidateName(row)}>{candidateName(row)}</span>
-                            <small data-ready={ready(row)}>{candidateStatus(row)}</small>
+                            <small className="csm-badge" data-ready={ready(row)}>{candidateStatus(row)}</small>
                         </span>
                     </span>
-                    <span className="csm-ipo-arrival">{row.candidateMonth ? labelMonth(t, row.candidateMonth) : "—"}</span>
-                    <span className="csm-ipo-price-column">{row.suggested ? formatPrice(row.suggested) : "—"}</span>
+                    <span className="csm-ipo-arrival csm-number">{row.candidateMonth ? labelMonth(t, row.candidateMonth) : "—"}</span>
+                    <span className="csm-ipo-price-column csm-number">{row.suggested ? formatPrice(row.suggested) : "—"}</span>
                 </button>)}
                 {!rows.length && <div className="csm-ipo-empty">{queue.rows.length
                     ? t("当前筛选下没有候选企业。", "No candidates match the current filters.") : queue.sampled
@@ -177,13 +177,13 @@ export function IpoPanel({ manual, sectors, formatPrice, getProductName, aliasLi
                 <div className="csm-ipo-heading">
                     <h2 title={alias.trim() || candidate.name}>{alias.trim() || candidate.name}</h2>
                     <div className="csm-company-actions">
-                        <button type="button" disabled={!manual || Boolean(pending)} onClick={() => setEditingName(current => !current)}>{t("修改名称", "Change name")}</button>
-                        <button type="button" disabled={Boolean(locatingId)} onClick={() => locate(candidate.id, alias.trim() || candidate.name)}>{t("地图定位", "Locate on map")}</button>
+                        <button className="csm-button" type="button" disabled={!manual || Boolean(pending)} onClick={() => setEditingName(current => !current)}>{t("修改名称", "Change name")}</button>
+                        <button className="csm-button" type="button" disabled={Boolean(locatingId)} onClick={() => locate(candidate.id, alias.trim() || candidate.name)}>{t("地图定位", "Locate on map")}</button>
                     </div>
                 </div>
                 {alias.trim() && <div className="csm-treasury-note">{candidate.name}</div>}
                 {editingName && <label className="csm-alias-form">
-                    <input type="text" aria-label={t("上市名称", "Listing name")} placeholder={candidate.name}
+                    <input className="csm-input" type="text" aria-label={t("上市名称", "Listing name")} placeholder={candidate.name}
                         maxLength={aliasLimit} disabled={Boolean(pending)} value={alias} onChange={event => {
                             const value = event.target.value;
                             setAliases(current => new Map(current).set(candidate.id, value));
@@ -193,12 +193,12 @@ export function IpoPanel({ manual, sectors, formatPrice, getProductName, aliasLi
                 {focusError === candidate.id && <div className="csm-status">{t("暂无可定位的营业点。", "No locations available to focus.")}</div>}
                 <div className="csm-treasury-note">{[sectors[candidate.sector]?.name, candidate.product && getProductName(candidate.product)].filter(Boolean).join(" · ")}</div>
                 <div className="csm-ipo-candidate-context">
-                    <strong data-ready={ready(candidate)}>{candidateStatus(candidate)}</strong>
+                    <strong className="csm-badge" data-ready={ready(candidate)}>{candidateStatus(candidate)}</strong>
                     {candidate.candidateMonth > 0 && <small title={t("记录本次进城后首次达到上市门槛的采样时间。", "The first eligible sample since loading this city.")}>
                         {t("本次进城进入候选 · {0}", "Entered queue this session · {0}", labelMonth(t, candidate.candidateMonth))}
                     </small>}
                 </div>
-                <div className="csm-treasury-balances">
+                <div className="csm-treasury-balances csm-stat-group">
                     <div className="csm-treasury-metric"><span>{t("营业点", "Locations")}</span><strong>{candidate.locations}</strong></div>
                     <div className="csm-treasury-metric"><span>{t("在岗／岗位", "Staff / jobs")}</span><strong>{`${candidate.workers.toLocaleString()} / ${candidate.capacity.toLocaleString()}`}</strong></div>
                     <div className="csm-treasury-metric"><span>{t("利润率", "Profit margin")}</span><strong>{candidate.margin == null ? "—" : `${(candidate.margin * 100).toFixed(1)}%`}</strong></div>
@@ -207,7 +207,7 @@ export function IpoPanel({ manual, sectors, formatPrice, getProductName, aliasLi
                 {manual && <div className="csm-ipo-order">
                     <div className="csm-ipo-price">
                         <label className="csm-treasury-field">{t("发行价", "Issue price")}
-                            <input value={input} type="text" inputMode="decimal" maxLength={7} disabled={Boolean(pending) || !suggested}
+                            <input className="csm-input" value={input} type="text" inputMode="decimal" maxLength={7} disabled={Boolean(pending) || !suggested}
                                 onChange={event => setDraft({ value: event.target.value, suggestion: suggested })} />
                         </label>
                         {suggested > 0 && <Tooltip tooltip={t("建议价基于营业点、用工、利润率和税率。发行价可在建议价上下 10% 内调整，并受全市股价上下限约束。", "The suggestion uses locations, staffing, profit margin and tax. The issue price may vary by 10% either way, within exchange price limits.")}>
@@ -215,8 +215,8 @@ export function IpoPanel({ manual, sectors, formatPrice, getProductName, aliasLi
                         </Tooltip>}
                     </div>
                     <div className="csm-treasury-actions">
-                        <div><button className="csm-secondary" type="button" disabled={Boolean(pending) || !suggested || !draft} onClick={() => setDraft(null)}>{t("采用建议价", "Use suggested price")}</button></div>
-                        <div><button className="csm-submit" data-action="approve" type="button" disabled={!queue.manual || Boolean(pending) || Boolean(block)} onClick={approve}>
+                        <div><button className="csm-button" type="button" disabled={Boolean(pending) || !suggested || !draft} onClick={() => setDraft(null)}>{t("采用建议价", "Use suggested price")}</button></div>
+                        <div><button className="csm-submit csm-button csm-button--primary" data-action="approve" type="button" disabled={!queue.manual || Boolean(pending) || Boolean(block)} onClick={approve}>
                             {pending ? t("等待回执", "Waiting for receipt") : t("批准上市", "Approve listing")}
                         </button></div>
                     </div>

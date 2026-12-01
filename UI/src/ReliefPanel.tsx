@@ -50,7 +50,7 @@ export function ReliefPanel({ listingId, format }: { listingId: string; format: 
 
     const currentOffer = offer.id === listingId ? offer : undefined;
     return <div className="csm-relief-panel" data-expanded={open}>
-        <button className="csm-relief-toggle" type="button" aria-expanded={open} onClick={() => setOpen(value => !value)}>{t("定向投资", "Business funding")}<i aria-hidden="true" />
+        <button className="csm-relief-toggle csm-button csm-segment" type="button" aria-expanded={open} onClick={() => setOpen(value => !value)}>{t("定向投资", "Business funding")}<i aria-hidden="true" />
             {!open && currentOffer?.receipt && <small>{t("最近到账 {0}", "Last credited {0}", format(currentOffer.receipt.amount))}</small>}
         </button>
         {open && currentOffer?.receipt && <PaymentReceipt receipt={currentOffer.receipt} expanded={open} format={format} />}
@@ -104,20 +104,20 @@ function ReliefTicket({ listingId, offer, format }: { listingId: string; offer?:
         trigger(group, "payRelief", listingId, value, fromTreasury, request);
     }
 
-    return <section className="csm-relief-ticket" aria-label={t("品牌定向投资", "Fund a business")}>
+    return <section className="csm-relief-ticket csm-surface" aria-label={t("品牌定向投资", "Fund a business")}>
         {offer && <div className="csm-relief-meta"><small>{t("冷却名额 {0} / {1}", "Cooldown slots {0} / {1}", offer.used, offer.slots)}</small>
             <small>{t("拨付后冷却 {0} 游戏小时", "Cooldown after payment {0} game hours", offer.cooldownHours)}</small></div>}
         {offer && !offer.reason && <>
             <div className="csm-relief-target" title={offer.target}>{t("受助营业点：{0}", "Recipient location: {0}", offer.target || t("有有效亏损样本的本地营业点", "an eligible local location with a loss sample"))}</div>
             <small>{t("当次额度 {0} · {1}{2}", "Payment limit {0} · {1}{2}", format(offer.branchLimit), jobFormula, offer.effectiveJobs * offer.perSeat > offer.globalCap ? t("（受全局上限限制）", " (limited by global cap)") : "")}</small>
-            <label>{t("拟拨付金额（整元）", "Payment amount (whole currency)")}<input type="text" inputMode="numeric" maxLength={Math.max(6, String(offer.globalCap).length)} value={amount} disabled={pending !== 0}
+            <label>{t("拟拨付金额（整元）", "Payment amount (whole currency)")}<input className="csm-input" type="text" inputMode="numeric" maxLength={Math.max(6, String(offer.globalCap).length)} value={amount} disabled={pending !== 0}
                 onChange={event => { setAmount(event.target.value); setMessage(""); }} /></label>
             {amountProblem && <small className="csm-relief-feedback" role="status">{amountProblem}</small>}
             <div className="csm-relief-sources">
-                <div><button data-action="fund" type="button" disabled={!canPay(offer.treasury)} onClick={() => pay(true)}>{t("从市财政拨付", "Pay from treasury")}</button>
+                <div><button className="csm-button csm-button--primary" data-action="fund" type="button" disabled={!canPay(offer.treasury)} onClick={() => pay(true)}>{t("从市财政拨付", "Pay from treasury")}</button>
                     <small>{t("最多 {0}", "Up to {0}", format(offer.treasury))}</small>
                     {!amountProblem && valid && value > offer.treasuryBalance && <small className="csm-relief-feedback">{t("市财政余额不足。", "Insufficient treasury funds.")}</small>}</div>
-                <div><button data-action="fund" type="button" disabled={!canPay(offer.investment)} onClick={() => pay(false)}>{t("从投资账户拨付", "Pay from investment account")}</button>
+                <div><button className="csm-button csm-button--primary" data-action="fund" type="button" disabled={!canPay(offer.investment)} onClick={() => pay(false)}>{t("从投资账户拨付", "Pay from investment account")}</button>
                     <small>{t("最多 {0}", "Up to {0}", format(offer.investment))}</small>
                     {!amountProblem && valid && value > offer.investmentBalance && <small className="csm-relief-feedback">{t("投资账户可划回余额不足。", "Insufficient returnable investment cash.")}</small>}</div>
             </div>
@@ -132,7 +132,7 @@ function PaymentReceipt({ receipt, expanded, format }: { receipt: ReliefReceipt;
     const t = useMarketText();
     const month = receipt.month ? labelMonth(t, receipt.month) : t("本次会话", "This session");
     const profit = (value?: number) => typeof value === "number" ? format(value) : t("缺样本", "No data");
-    return <section className="csm-relief-receipt" aria-label={t("最近拨款回执", "Last funding receipt")}>
+    return <section className="csm-relief-receipt csm-surface" aria-label={t("最近拨款回执", "Last funding receipt")}>
         <div><strong>{t("已到账 {0}", "Credited {0}", format(receipt.amount))}</strong><small>{`${month} · ${receipt.source} → ${receipt.target || t("本地营业点", "Local location")}`}</small></div>
         <small>{t("企业现金 {0} → {1} · 拨付时在岗 {2} / {3}", "Company cash {0} → {1} · Staffing at payment {2} / {3}", format(receipt.before), format(receipt.after), receipt.workers, receipt.capacity)}</small>
         {expanded && (receipt.observedSamples === 0 ? <small>{t("等待下一次经营采样（每 4,096 模拟帧）", "Waiting for the next business sample (every 4,096 simulation frames)")}</small> : <div className="csm-relief-observation">

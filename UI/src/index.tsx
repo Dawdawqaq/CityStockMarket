@@ -440,7 +440,7 @@ function MarketWindow({ close, companyRequest }: { close: () => void; companyReq
         trigger(marketGroup, "focusBranch", id, request, cycle);
     }
 
-    const directoryEntry = <button className="csm-subsector-entry" type="button" onClick={() => setDirectory("all")}>
+    const directoryEntry = <button className="csm-subsector-entry csm-button" type="button" onClick={() => setDirectory("all")}>
         {t("全部细分", "All industries")}<i aria-hidden="true" />
     </button>;
 
@@ -450,8 +450,8 @@ function MarketWindow({ close, companyRequest }: { close: () => void; companyReq
             <strong>{mapTitle}{mapListing && <span className="csm-stock-code"> {mapListing.ticker}</span>}</strong>
             <small>{focusError === mapBrand ? t("暂无可定位的营业点", "No locations available") : t("营业点 {0} / {1}", "Location {0} / {1}", branchFocus.position, branchFocus.count)}</small>
             <div className="csm-map-actions">
-                <button type="button" disabled={Boolean(pendingFocus)} onClick={() => locateBranch(mapBrand, true, mapCandidateName)}>{t("下一处", "Next location")}</button>
-                <button type="button" onClick={() => { setPendingFocus(null); setMapBrand(""); setMapCandidateName(""); }}>{t("返回看板", "Back to market")}</button>
+                <button className="csm-button" type="button" disabled={Boolean(pendingFocus)} onClick={() => locateBranch(mapBrand, true, mapCandidateName)}>{t("下一处", "Next location")}</button>
+                <button className="csm-button" type="button" onClick={() => { setPendingFocus(null); setMapBrand(""); setMapCandidateName(""); }}>{t("返回看板", "Back to market")}</button>
             </div>
         </section>}
         <section className={`csm-window${redUp ? " csm-red-up" : ""}`} data-view={view} role="dialog" aria-label={marketTitle} style={mapTitle ? { display: "none" } : undefined}>
@@ -459,16 +459,16 @@ function MarketWindow({ close, companyRequest }: { close: () => void; companyReq
                 <div className="csm-header-navigation">
                     <h1 title={marketTitle}>{marketTitle}</h1>
                     <nav className="csm-tabs" aria-label={t("股市视图", "Market views")}>
-                        <button type="button" aria-pressed={view === "market"} onClick={() => { setDirectory(null); setView("market"); }}>{t("行情", "Market")}</button>
-                        <button type="button" aria-pressed={indexView} onClick={() => setView("index")}>{t("综指", "Index")}</button>
-                        <button type="button" aria-pressed={portfolio} onClick={() => setView("portfolio")}>{t("持仓", "Portfolio")}</button>
-                        <button type="button" aria-pressed={treasury} onClick={() => setView("treasury")}>{t("资金划转", "Transfers")}</button>
-                        <button type="button" aria-pressed={ipoView} onClick={() => { setManagedListingId(""); setManagementRequest(value => value + 1); setView("ipo"); }}>{t("企业管理", "Company management")}</button>
+                        <button className="csm-button csm-segment" type="button" aria-pressed={view === "market"} onClick={() => { setDirectory(null); setView("market"); }}>{t("行情", "Market")}</button>
+                        <button className="csm-button csm-segment" type="button" aria-pressed={indexView} onClick={() => setView("index")}>{t("综指", "Index")}</button>
+                        <button className="csm-button csm-segment" type="button" aria-pressed={portfolio} onClick={() => setView("portfolio")}>{t("持仓", "Portfolio")}</button>
+                        <button className="csm-button csm-segment" type="button" aria-pressed={treasury} onClick={() => setView("treasury")}>{t("资金划转", "Transfers")}</button>
+                        <button className="csm-button csm-segment" type="button" aria-pressed={ipoView} onClick={() => { setManagedListingId(""); setManagementRequest(value => value + 1); setView("ipo"); }}>{t("企业管理", "Company management")}</button>
                     </nav>
                 </div>
                 <div className="csm-header-tools">
                     <div className="csm-balance"><span>{t("可用资金", "Available cash")}</span><strong title={money(cash)}>{displayMoney(cash)}</strong></div>
-                    <button className="csm-close" type="button" onClick={close}>{t("关闭", "Close")}</button>
+                    <button className="csm-close csm-button" type="button" onClick={close}>{t("关闭", "Close")}</button>
                 </div>
             </header>
             <div className="csm-exchange-strip">
@@ -493,9 +493,9 @@ function MarketWindow({ close, companyRequest }: { close: () => void; companyReq
                     : <div className="csm-body">
                     <aside className={`csm-list${portfolio ? " csm-holdings" : ""}`} aria-label={portfolio ? t("我的持仓", "My portfolio") : warehouse ? t("仓储筛选", "Warehouse filters") : t("上市公司", "Listed companies")}>
                         {!portfolio && <div className="csm-legend" aria-label={t("行业图例和筛选", "Sector filters and legend")}>
-                            <button type="button" aria-pressed={sector === -1} onClick={() => changeSector(-1)}>{t("全部", "All")}</button>
+                            <button className="csm-button csm-segment" type="button" aria-pressed={sector === -1} onClick={() => changeSector(-1)}>{t("全部", "All")}</button>
                             {sectors.map((item, index) => (industries.some(group => group.sector === index) || listings.some(stock => stock.sector === index)) &&
-                                <button key={item.name} type="button" aria-pressed={sector === index} onClick={() => changeSector(index)}>
+                                <button className="csm-button csm-segment" key={item.name} type="button" aria-pressed={sector === index} onClick={() => changeSector(index)}>
                                     <i className="csm-dot" style={{ backgroundColor: item.color }} />{item.name}
                                 </button>
                             )}
@@ -504,12 +504,12 @@ function MarketWindow({ close, companyRequest }: { close: () => void; companyReq
                             {watchedRows.slice(0, 3).map(item => {
                                 const name = productLabel(t, translate, item.product);
                                 const label = `${sectors[item.sector].name} · ${name}`;
-                                return <button key={industryKey(item.sector, item.product)} type="button" title={label} aria-label={label}
+                                return <button className="csm-button csm-segment" key={industryKey(item.sector, item.product)} type="button" title={label} aria-label={label}
                                     aria-pressed={sector === item.sector && activeProduct === item.product} onClick={() => openIndustry(item.sector, item.product)}>
                                     <i className="csm-dot" style={{ backgroundColor: sectors[item.sector].color }} />{name}
                                 </button>;
                             })}
-                            {watchedRows.length > 3 && <button type="button" aria-label={t("查看全部已关注细分", "View all watched industries")}
+                            {watchedRows.length > 3 && <button className="csm-button" type="button" aria-label={t("查看全部已关注细分", "View all watched industries")}
                                 onClick={() => setDirectory("watched")}>{`+${watchedRows.length - 3}`}</button>}
                         </div>}
                         {!portfolio && sector < 0 && <div className="csm-industry csm-industry-directory-row">
@@ -520,33 +520,33 @@ function MarketWindow({ close, companyRequest }: { close: () => void; companyReq
                         </div>}
                         {sectorIndustries.length > 0 && selectedIndustry && <IndustryFilter key={sector} industries={sectorIndustries}
                             selected={selectedIndustry} value={activeProduct} hint={listingHint} warehouse={warehouse} directoryEntry={directoryEntry} onChange={setProduct} />}
-                        {!warehouse && <div className="csm-row csm-labels">
+                        {!warehouse && <div className="csm-row csm-labels csm-table-head">
                             <div className="csm-brand">{t("公司", "Company")}</div>
                             {portfolio ? <>
-                                <div className="csm-holding-metric">{t("市值 / 成本均价", "Value / Avg. cost")}</div>
-                                <div className="csm-holding-metric">{t("浮动盈亏", "Unrealized P/L")}</div>
+                                <div className="csm-holding-metric csm-number">{t("市值 / 成本均价", "Value / Avg. cost")}</div>
+                                <div className="csm-holding-metric csm-number">{t("浮动盈亏", "Unrealized P/L")}</div>
                             </> : marketSortColumns(t).map(({ field, label, className }) =>
                                 <SortHeader key={field} className={className} label={label} resets direction={sort?.field === field ? sort.direction : undefined}
                                     onClick={() => setSort(current => nextMarketSort(current, field))} />)}
                         </div>}
                         <div className="csm-list-scroll">
                             {filtered.map(item => (
-                                <button key={item.id} className="csm-row csm-stock" type="button" aria-pressed={selected?.id === item.id} onClick={() => setSelection(item.id)}
+                                <button key={item.id} className="csm-row csm-stock csm-table-row" type="button" aria-pressed={selected?.id === item.id} onClick={() => setSelection(item.id)}
                                     title={`${item.name} · ${sectors[item.sector].name}${item.active ? "" : ` · ${listingStatusLabel(t, item)}`}`}>
                                     <div className="csm-brand"><i className="csm-dot" style={{ backgroundColor: sectors[item.sector].color }} />
                                         <div className="csm-brand-name">
                                             <div className="csm-brand-heading">
                                                 <div className="csm-brand-title">{item.name}</div>
                                                 {item.ticker > 0 && <span className="csm-stock-code">{item.ticker}</span>}
-                                                {(businessMix.get(item.id)?.shares[item.sector] ?? 1) < .5 && <span className="csm-mixed-brand">{t("综合", "Diversified")}</span>}
+                                                {(businessMix.get(item.id)?.shares[item.sector] ?? 1) < .5 && <span className="csm-mixed-brand csm-badge">{t("综合", "Diversified")}</span>}
                                             </div>
                                             {portfolio && <small>{t("{0} 股", "{0} shares", count(item.shares))}</small>}
                                         </div>
                                     </div>
                                     {portfolio ? <PositionMetrics listing={item} /> : <>
-                                        <div className="csm-price">{item.open > 0 ? money(item.price) : "—"}</div>
-                                        <div className={`csm-change ${item.active ? direction(barChange(item)) : ""}`}>
-                                            {item.active ? percent(barChange(item)) : listingStatusLabel(t, item)}
+                                        <div className="csm-price csm-number">{item.open > 0 ? money(item.price) : "—"}</div>
+                                        <div className={`csm-change ${item.active ? direction(barChange(item)) : ""} csm-number`}>
+                                            {item.active ? percent(barChange(item)) : <span className="csm-badge" data-tone={item.status === ListingStatus.Halted ? "warning" : undefined}>{listingStatusLabel(t, item)}</span>}
                                         </div>
                                     </>}
                                 </button>
@@ -609,7 +609,7 @@ function TreasuryPanel({ cash, state, dividend, dividendsEnabled }: { cash: numb
     if (state.unlimited) return <section className="csm-treasury" aria-label={t("无限金钱投资池", "Unlimited-money investment pool")}>
         <h2>{t("独立投资池", "Independent investment pool")}</h2>
         <p>{t("无限金钱档使用独立投资池。可在「选项 → 城市股市」设置新账户的初始资金。", "Unlimited-money saves use an independent pool. Set starting cash for new accounts under Options → City Stock Market.")}</p>
-        <div className="csm-treasury-metric"><span>{t("投资账户可用资金", "Available investment cash")}</span><strong>{money(cash)}</strong></div>
+        <div className="csm-stat-group"><div className="csm-treasury-metric"><span>{t("投资账户可用资金", "Available investment cash")}</span><strong>{money(cash)}</strong></div></div>
         <DividendReceipt dividend={dividend} enabled={dividendsEnabled} />
     </section>;
 
@@ -631,35 +631,35 @@ function TreasuryPanel({ cash, state, dividend, dividendsEnabled }: { cash: numb
 
     return <section className="csm-treasury" aria-label={t("市财政与投资账户", "Treasury and investment account")}>
         <h2>{t("市财政与投资账户", "Treasury and investment account")}</h2>
-        <div className="csm-treasury-balances">
+        <div className="csm-treasury-balances csm-stat-group">
             <div className="csm-treasury-metric"><span>{t("市财政", "City treasury")}</span><strong>{wholeMoney(state.cityCash)}</strong></div>
             <div className="csm-treasury-metric"><span>{t("投资账户可用资金", "Available investment cash")}</span><strong>{money(cash)}</strong></div>
             <div className="csm-treasury-metric"><span>{t("可划回市财政", "Returnable to treasury")}</span><strong>{wholeMoney(state.returnable)}</strong></div>
         </div>
         <div className="csm-transfer-grid">
             <div className="csm-transfer-form">
-                <label className="csm-treasury-field">{t("划转金额（整数）", "Transfer amount (whole currency)")}<input type="text" inputMode="numeric" maxLength={String(state.max).length} value={amount} disabled={pending !== 0}
+                <label className="csm-treasury-field">{t("划转金额（整数）", "Transfer amount (whole currency)")}<input className="csm-input" type="text" inputMode="numeric" maxLength={String(state.max).length} value={amount} disabled={pending !== 0}
                         onChange={event => { setAmount(event.target.value); setMessage(""); }} />
                 </label>
                 <div className="csm-transfer-presets" role="group" aria-label={t("快捷金额", "Quick amounts")}>
-                    {transferPresets.map(preset => <button key={preset} type="button" aria-pressed={value === preset}
+                    {transferPresets.map(preset => <button className="csm-button csm-segment" key={preset} type="button" aria-pressed={value === preset}
                         disabled={pending !== 0 || preset > Math.max(maxDeposit, maxReturn)}
                         onClick={() => { setAmount(String(preset)); setMessage(""); }}>{wholeMoney(preset)}</button>)}
                 </div>
                 <div className="csm-treasury-actions">
                     <div>
-                        <button data-action="deposit" type="button" onClick={() => transfer(true)} disabled={!valid || pending !== 0 || value > maxDeposit}>{t("从国库划入", "Transfer from treasury")}</button>
+                        <button className="csm-button csm-button--primary" data-action="deposit" type="button" onClick={() => transfer(true)} disabled={!valid || pending !== 0 || value > maxDeposit}>{t("从国库划入", "Transfer from treasury")}</button>
                         <small>{t("最多 {0}", "Up to {0}", wholeMoney(maxDeposit))}</small>
                     </div>
                     <div>
-                        <button data-action="return" type="button" onClick={() => transfer(false)} disabled={!valid || pending !== 0 || value > maxReturn}>{t("划回国库", "Return to treasury")}</button>
+                        <button className="csm-button csm-button--primary" data-action="return" type="button" onClick={() => transfer(false)} disabled={!valid || pending !== 0 || value > maxReturn}>{t("划回国库", "Return to treasury")}</button>
                         <small>{t("最多 {0}", "Up to {0}", wholeMoney(maxReturn))}</small>
                     </div>
                 </div>
                 <div className="csm-status" role="status">{pending ? t("正在划转…", "Transferring…") : message || (amount && !valid ? t("请输入有效的整数金额。", "Enter a valid whole amount.") : "")}</div>
             </div>
             <div className="csm-transfer-history">
-                <section className="csm-account-receipt" aria-label={t("最近一次资金划转", "Last transfer")}>
+                <section className="csm-account-receipt csm-surface" aria-label={t("最近一次资金划转", "Last transfer")}>
                     <h3>{t("最近一次资金划转", "Last transfer")}</h3>
                     <div role="status">{transferResult || t("本会话尚未划转", "No transfers this session")}</div>
                 </section>
@@ -675,11 +675,11 @@ function DividendReceipt({ dividend, enabled }: { dividend?: DividendResult; ena
     const status = !dividend ? (enabled ? t("本会话尚未结算", "No settlements this session") : t("月度分红已关闭", "Monthly dividends are off"))
         : dividend.amount > 0 ? (dividend.cashLimited ? t("已入账 · 部分派息受账户上限限制", "Credited · Payment partly limited by cash cap") : t("已入账", "Credited"))
         : dividend.cashLimited ? t("账户已达上限", "Account balance cap reached") : dividend.eligible > 0 ? t("派息低于入账精度", "Payment below the smallest currency unit") : t("无符合条件的持仓", "No eligible holdings");
-    return <section className="csm-account-receipt" aria-label={t("最近一次分红结算", "Last dividend settlement")}>
+    return <section className="csm-account-receipt csm-surface" aria-label={t("最近一次分红结算", "Last dividend settlement")}>
         <h3>{t("最近一次分红结算", "Last dividend settlement")}</h3>
         <div role="status">
             {dividend && <small>{t("{0} · 派息 {1} 只", "{0} · {1} stocks paid", labelMonth(t, dividend.month), count(dividend.stocks))}</small>}
-            <span>{status}</span>
+            <span className="csm-badge" data-tone={dividend?.cashLimited ? "warning" : dividend && dividend.amount > 0 ? "active" : undefined}>{status}</span>
             {dividend && <strong>{t("实际到账 {0}", "Credited {0}", money(dividend.amount))}</strong>}
         </div>
     </section>;
@@ -696,7 +696,7 @@ function PortfolioSummary({ cash, holdings }: { cash: number; holdings: Listing[
     const profit = marketValue - cost;
 
     return (
-        <section className="csm-portfolio-summary" aria-label={t("投资账户概况", "Portfolio summary")}>
+        <section className="csm-portfolio-summary csm-stat-group" aria-label={t("投资账户概况", "Portfolio summary")}>
             <div><small>{t("总资产", "Total assets")}</small><strong className="csm-net-worth" title={money(cash + marketValue)}>{displayMoney(cash + marketValue)}</strong></div>
             <div><small>{t("持仓市值", "Market value")}</small><strong title={money(marketValue)}>{displayMoney(marketValue)}</strong></div>
             <div><small>{t("浮动盈亏", "Unrealized P/L")}</small><strong className={direction(profit)} title={signedMoney(profit)}>{displayGain(profit)}</strong></div>
@@ -733,7 +733,7 @@ function IndustryFilter({ industries, selected, value, hint, warehouse, director
         <div className="csm-industry" role="group" aria-label={t("细分行业", "Product categories")}>
             <div className="csm-industry-directory-row">
                 <div className="csm-industry-toolbar">
-                    <button type="button" className="csm-industry-toggle" aria-label={t("选择细分行业", "Choose a product category")} aria-expanded={expanded} onClick={() => setExpanded(open => !open)}>
+                    <button type="button" className="csm-industry-toggle csm-button csm-segment" aria-label={t("选择细分行业", "Choose a product category")} aria-expanded={expanded} onClick={() => setExpanded(open => !open)}>
                         <span>{value === null ? t("全部细分", "All products") : productLabel(t, translate, selected.product)}</span><i aria-hidden="true" />
                     </button>
                     {!warehouse && <IndustryCounts brands={selected.localBrands} listed={selected.listedBrands}
@@ -743,8 +743,8 @@ function IndustryFilter({ industries, selected, value, hint, warehouse, director
             </div>
             {!warehouse && <small>{t("营业点 {0} · 在岗 {1}", "Locations {0} · Staff {1}", count(selected.locations), count(selected.workers))}</small>}
             {expanded && <div className="csm-industry-options">
-                <button type="button" aria-pressed={value === null} onClick={() => select(null)}>{t("全部细分", "All products")}</button>
-                {options.map(item => <button key={item.product} type="button" aria-pressed={item.product === value} onClick={() => select(item.product)}>
+                <button className="csm-button csm-segment" type="button" aria-pressed={value === null} onClick={() => select(null)}>{t("全部细分", "All products")}</button>
+                {options.map(item => <button className="csm-button csm-segment" key={item.product} type="button" aria-pressed={item.product === value} onClick={() => select(item.product)}>
                     <span>{item.label}</span><small>{warehouse ? t("仓储点 {0}", "Warehouses {0}", count(item.locations)) : t("上市 {0} / 经营品牌 {1}", "Listed {0} / Operating brands {1}", count(item.listedBrands), count(item.localBrands))}</small>
                 </button>)}
             </div>}
@@ -754,10 +754,10 @@ function IndustryFilter({ industries, selected, value, hint, warehouse, director
 
 function WarehouseOverview({ industry }: { industry?: Industry }) {
     const t = useMarketText();
-    return <section className="csm-resource-overview csm-warehouse-overview" aria-label={t("仓储经营概览", "Warehouse overview")}>
+    return <section className="csm-resource-overview csm-warehouse-overview csm-surface" aria-label={t("仓储经营概览", "Warehouse overview")}>
         <h2>{t("仓储不上市", "Warehouses are not listed")}</h2>
         <p>{t("在左侧选择细分资源，查看全市供需及本地仓储点分布。", "Choose a product on the left to view city supply, demand and local warehouses.")}</p>
-        {industry && <div className="csm-fundamentals" aria-label={t("本地仓储统计", "Local warehouse data")}>
+        {industry && <div className="csm-fundamentals csm-stat-group" aria-label={t("本地仓储统计", "Local warehouse data")}>
             <div><small>{t("本地仓储点", "Local warehouses")}</small><strong>{count(industry.locations)}</strong></div>
             <div><small>{t("经营品牌", "Operating brands")}</small><strong>{count(industry.localBrands)}</strong></div>
             <div><small>{t("在岗", "Staff")}</small><strong>{count(industry.workers)}</strong></div>
@@ -769,7 +769,7 @@ function ResourceOverview({ product, data }: { product: string; data?: Productio
     const t = useMarketText();
     const { translate } = useLocalization();
     const name = productLabel(t, translate, product);
-    if (!data) return <div className="csm-resource-overview"><small>{t("{0} · 原版生产数据暂不可用", "{0} · Game production data unavailable", name)}</small></div>;
+    if (!data) return <div className="csm-resource-overview csm-surface"><small>{t("{0} · 原版生产数据暂不可用", "{0} · Game production data unavailable", name)}</small></div>;
 
     const balance = data.production - data.consumption;
     const fields = [
@@ -777,9 +777,9 @@ function ResourceOverview({ product, data }: { product: string; data?: Productio
         { label: t("消耗", "Consumption"), value: data.consumption }, { label: balance < 0 ? t("短缺", "Shortfall") : t("盈余", "Surplus"), value: Math.abs(balance) }
     ];
     const unit = data.weighted ? Unit.Weight : Unit.IntegerRounded;
-    return <div className="csm-resource-overview">
+    return <div className="csm-resource-overview csm-surface">
         <small>{t("{0} · 全市生产数据", "{0} · City production data", name)}</small>
-        <div className="csm-fundamentals">
+        <div className="csm-fundamentals csm-stat-group">
             {fields.map(field => <div key={field.label}><small>{field.label}</small><strong><LocalizedNumber value={field.value} unit={unit} /></strong></div>)}
         </div>
     </div>;
@@ -793,10 +793,10 @@ function PositionMetrics({ listing }: { listing: Listing }) {
 
     return (
         <>
-            <div className="csm-holding-metric" title={t("市值 {0} · 成本均价 {1}", "Market value {0} · Average cost {1}", money(marketValue), averageCost)}>
+            <div className="csm-holding-metric csm-number" title={t("市值 {0} · 成本均价 {1}", "Market value {0} · Average cost {1}", money(marketValue), averageCost)}>
                 <span>{displayMoney(marketValue)}</span><small>{averageCost}</small>
             </div>
-            <div className={`csm-holding-metric ${direction(profit)}`} title={signedMoney(profit)}>
+            <div className={`csm-holding-metric ${direction(profit)} csm-number`} title={signedMoney(profit)}>
                 <span>{displayGain(profit)}</span><small>{positionReturn(profit, listing.cost)}</small>
             </div>
         </>
@@ -815,7 +815,7 @@ function BusinessBreakdown({ main, business, expanded, toggle }: {
     const lines = other.map(item => `${sectors[item.index].name} ${rate(item.share)}`);
     return <div className="csm-business-mix" aria-label={t("业务构成", "Business mix")}>
         <span>{t("主营 {0}{1}{2}", "Main business {0}{1}{2}", rate(business.shares[main]), lines.length ? t(" · 兼营 {0}", " · Secondary {0}", lines.join(" · ")) : "", business.byLocations ? t("（按营业点）", " (by location)") : "")}</span>
-        <button type="button" className="csm-business-toggle" aria-expanded={expanded} onClick={toggle}>{t("细分构成", "Breakdown")}<i aria-hidden="true" /></button>
+        <button type="button" className="csm-business-toggle csm-button csm-segment" aria-expanded={expanded} onClick={toggle}>{t("细分构成", "Breakdown")}<i aria-hidden="true" /></button>
     </div>;
 }
 
@@ -859,30 +859,30 @@ function CompanyDetail({ listing, bars, business, aliasLimit, hint, locate, loca
                     <div className="csm-company-context">
                         <div className="csm-sector"><i className="csm-dot" style={{ backgroundColor: sector.color }} />{classification}</div>
                         <div className="csm-company-actions">
-                            <button type="button" aria-expanded={editingAlias} onClick={() => { setAliasDraft(listing.alias ?? ""); setEditingAlias(open => !open); }}>{t("修改名称", "Rename")}</button>
-                            <button type="button" onClick={locate} disabled={locatePending}>{t("地图定位", "Locate")}</button>
-                            <button type="button" onClick={manage}>{t("管理企业", "Manage company")}</button>
+                            <button className="csm-button csm-segment" type="button" aria-expanded={editingAlias} onClick={() => { setAliasDraft(listing.alias ?? ""); setEditingAlias(open => !open); }}>{t("修改名称", "Rename")}</button>
+                            <button className="csm-button" type="button" onClick={locate} disabled={locatePending}>{t("地图定位", "Locate")}</button>
+                            <button className="csm-button" type="button" onClick={manage}>{t("管理企业", "Manage company")}</button>
                         </div>
                     </div>
                     {business && <BusinessBreakdown main={listing.sector} business={business} expanded={businessOpen}
                         toggle={() => setBusinessOpen(open => !open)} />}
                     {locateFailed && <small className="csm-location-status">{t("暂无可定位的营业点", "No locations available")}</small>}
                     {editingAlias && <div className="csm-alias-form" role="group" aria-label={t("修改公司别名", "Change company alias")}>
-                        <input type="text" aria-label={t("公司别名", "Company alias")} placeholder={listing.name} maxLength={aliasLimit}
+                        <input className="csm-input" type="text" aria-label={t("公司别名", "Company alias")} placeholder={listing.name} maxLength={aliasLimit}
                             value={aliasDraft} onChange={event => setAliasDraft(event.target.value)} />
-                        <button type="button" onClick={() => saveAlias(aliasDraft.trim())}>{t("保存", "Save")}</button>
-                        <button type="button" onClick={() => saveAlias("")}>{t("恢复游戏名称", "Restore game name")}</button>
+                        <button className="csm-button--primary csm-button" type="button" onClick={() => saveAlias(aliasDraft.trim())}>{t("保存", "Save")}</button>
+                        <button className="csm-button" type="button" onClick={() => saveAlias("")}>{t("恢复游戏名称", "Restore game name")}</button>
                     </div>}
                 </div>
                 <div className="csm-quote"><strong>{listing.open > 0 ? money(listing.price) : "—"}</strong>
-                    <span className={listing.active ? direction(movement) : ""}>{listing.active ? t("{0} 周期涨跌", "{0} this period", percent(movement)) : tradingStatus}</span>
+                    <span className={listing.active ? direction(movement) : "csm-badge"} data-tone={listing.status === ListingStatus.Halted ? "warning" : undefined}>{listing.active ? t("{0} 周期涨跌", "{0} this period", percent(movement)) : tradingStatus}</span>
                 </div>
             </div>
             {business && businessOpen && <BusinessChart listingId={listing.id} main={listing.sector} sectors={sectors} />}
             {monthly ? <MonthlyStockChart id={listing.id} format={money} controls={timeRange} />
                 : <PriceChart history={bars} emptyText={emptyChart} controls={timeRange} />}
-            <div className="csm-company-metrics">
-                <div className="csm-fundamentals" aria-label={t("经营指标", "Business metrics")}>
+            <div className="csm-company-metrics csm-surface">
+                <div className="csm-fundamentals csm-stat-group" aria-label={t("经营指标", "Business metrics")}>
                     <div><small>{t("本地营业点", "Local locations")}</small><strong>{count(listing.locations)}</strong></div>
                     <div><small>{t("在岗 / 岗位", "Staff / Jobs")}</small><strong>{`${count(listing.workers)}\u00a0/\u00a0${count(listing.capacity)}`}</strong></div>
                     <div><small>{t("原版利润样本", "Game profit sample")}</small><strong title={profit}>{listing.reports ? compactCurrency(listing.profit) ?? profit : profit}</strong></div>
@@ -912,15 +912,15 @@ function ValuationFactors({ hint, estimate, dividendRate }: { hint: ValuationHin
     return (
         <div className="csm-valuation" role="group" aria-label={label}>
             <span>{label}</span>
-            <span className="csm-valuation-factor">
+            <span className="csm-valuation-factor csm-badge">
                 {locationChange === undefined ? t("增长待对比", "Growth comparison pending") : locationChange === 0 ? t("营业点持平", "Locations unchanged") : t("营业点 {0}", "Locations {0}", signedCount(locationChange))}
             </span>
-            <span className="csm-valuation-factor">{`${employment}${employmentChange}`}</span>
-            <span className="csm-valuation-factor">{t("利润率 {0}{1}%", "Margin {0}{1}%", marginBound, Number((margin * 100).toFixed(1)))}</span>
+            <span className="csm-valuation-factor csm-badge">{`${employment}${employmentChange}`}</span>
+            <span className="csm-valuation-factor csm-badge">{t("利润率 {0}{1}%", "Margin {0}{1}%", marginBound, Number((margin * 100).toFixed(1)))}</span>
             {taxAdjustment !== undefined ? <Tooltip tooltip={taxHint}>
-                <span className="csm-valuation-factor">{t("税率 {0}（{1}）", "Tax {0} ({1})", rate, taxLabel)}</span>
-            </Tooltip> : <span className="csm-valuation-factor">{t("税率 {0}", "Tax {0}", rate)}</span>}
-            {dividendRate !== undefined && <span className="csm-valuation-factor"
+                <span className="csm-valuation-factor csm-badge">{t("税率 {0}（{1}）", "Tax {0} ({1})", rate, taxLabel)}</span>
+            </Tooltip> : <span className="csm-valuation-factor csm-badge">{t("税率 {0}", "Tax {0}", rate)}</span>}
+            {dividendRate !== undefined && <span className="csm-valuation-factor csm-badge"
                 title={t("跨月后按首份有效经营快照与当时的持仓派息。", "Dividends use the first valid business snapshot and the holdings at settlement after the month changes.")}>{dividendRate > 0 ? t("预计月息 {0}%", "Est. monthly yield {0}%", dividendRate.toFixed(2)) : t("暂无分红资格", "Not eligible for dividends")}</span>}
         </div>
     );
@@ -1035,7 +1035,7 @@ function OrderTicket({ listing, cash, cashLimit, commissionBasisPoints, orderLim
                     <small>{t("预计到账 {0} · 佣金 {1}", "Est. proceeds {0} · Fee {1}", money(proceeds), money(fee))}</small>
                     <small className={direction(change)}>{t("清算盈亏 {0}", "P/L on liquidation {0}", signedMoney(change))}</small>
                 </div>
-                <button className="csm-submit" data-action="liquidate" type="button" disabled={Boolean(pending) || unavailable}
+                <button className="csm-submit csm-button csm-button--primary" data-action="liquidate" type="button" disabled={Boolean(pending) || unavailable}
                     onClick={() => submit("L", stock.shares)}>{t("确认清算全部持仓", "Confirm full liquidation")}</button>
             </div>
             <div className="csm-status" role="status">{receiptText || (unavailable
@@ -1055,7 +1055,7 @@ function OrderTicket({ listing, cash, cashLimit, commissionBasisPoints, orderLim
                     : t("等待有效经营采样，确认品牌离城后开始计时。", "Waiting for a valid business sample to confirm departure before starting the countdown.");
         return <section className="csm-ticket" aria-label={t("场外清算", "Position liquidation")}>
             <div className="csm-position">
-                <strong>{t("场外清算暂未开放", "Liquidation not yet available")}</strong>
+                <strong className="csm-badge" data-tone="warning">{t("场外清算暂未开放", "Liquidation not yet available")}</strong>
                 <span>{t("持有 {0} 股", "Holding {0} shares", count(stock.shares))}</span>
             </div>
             <div className="csm-status">{reason}</div>
@@ -1071,10 +1071,10 @@ function OrderTicket({ listing, cash, cashLimit, commissionBasisPoints, orderLim
             </div>
             <div className="csm-order">
                 <div className="csm-order-side">
-                    <button data-side="buy" type="button" aria-pressed={buy} disabled={Boolean(pending)} onClick={() => changeSide(true)}>{t("买入", "Buy")}</button>
-                    <button data-side="sell" type="button" aria-pressed={!buy} disabled={Boolean(pending)} onClick={() => changeSide(false)}>{t("卖出", "Sell")}</button>
+                    <button className="csm-button csm-segment" data-side="buy" type="button" aria-pressed={buy} disabled={Boolean(pending)} onClick={() => changeSide(true)}>{t("买入", "Buy")}</button>
+                    <button className="csm-button csm-segment" data-side="sell" type="button" aria-pressed={!buy} disabled={Boolean(pending)} onClick={() => changeSide(false)}>{t("卖出", "Sell")}</button>
                 </div>
-                <label>{t("股数", "Shares")}<input type="text" inputMode="numeric" maxLength={String(orderLimit).length} value={quantity}
+                <label>{t("股数", "Shares")}<input className="csm-input" type="text" inputMode="numeric" maxLength={String(orderLimit).length} value={quantity}
                     disabled={Boolean(pending)} onChange={event => {
                         setManualQuantity(event.target.value);
                         setAllocation(null);
@@ -1087,10 +1087,10 @@ function OrderTicket({ listing, cash, cashLimit, commissionBasisPoints, orderLim
                     </div>
                     {valid && stock.active && <small className="csm-order-fee">{`${buy ? t("含佣金", "Incl. fee") : t("扣佣金", "Less fee")}\u00a0${money(commission)}`}</small>}
                 </div>
-                <button className="csm-submit" data-action={buy ? "buy" : "sell"} type="button" disabled={Boolean(problem || pending)} onClick={placeOrder}>{pending ? t("等待回执", "Waiting for receipt") : t("确认{0}", "Confirm {0}", buy ? t("买入", "Buy") : t("卖出", "Sell"))}</button>
+                <button className="csm-submit csm-button csm-button--primary" data-action={buy ? "buy" : "sell"} type="button" disabled={Boolean(problem || pending)} onClick={placeOrder}>{pending ? t("等待回执", "Waiting for receipt") : t("确认{0}", "Confirm {0}", buy ? t("买入", "Buy") : t("卖出", "Sell"))}</button>
             </div>
             <div className="csm-allocations" role="group" aria-label={buy ? t("按可用资金买入", "Buy with available cash") : t("按当前持仓卖出", "Sell current holdings")}>
-                {allocations.map(value => <button key={value} type="button" aria-pressed={allocation === value} disabled={Boolean(pending) || !stock.active}
+                {allocations.map(value => <button className="csm-button csm-segment" key={value} type="button" aria-pressed={allocation === value} disabled={Boolean(pending) || !stock.active}
                     onClick={() => { setAllocation(value); setFeedback(""); }}>{value === 100 ? t("全仓", "All") : `${value}%`}</button>)}
                 {allocationNote && <small>{allocationNote}</small>}
             </div>

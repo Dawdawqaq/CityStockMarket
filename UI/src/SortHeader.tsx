@@ -15,7 +15,7 @@ export function SortHeader({ label, direction, onClick, className, resets = fals
         : direction === "ascending" && resets ? t("当前升序，点击恢复默认顺序", "Ascending. Click to restore the default order.")
         : direction === "ascending" ? t("当前升序，点击切换降序", "Ascending. Click to sort descending.")
         : t("点击按此列降序", "Click to sort descending.");
-    return <button type="button" className={`${className} csm-sort`} data-direction={direction}
+    return <button type="button" className={`${className} csm-sort csm-table-sort`} data-direction={direction}
         aria-label={`${label}，${hint}`} title={hint} onClick={onClick}>
         {label}
         <span className="csm-sort-arrows" aria-hidden="true"><i className="csm-sort-asc" /><i className="csm-sort-desc" /></span>

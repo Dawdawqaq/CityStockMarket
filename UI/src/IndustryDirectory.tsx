@@ -111,42 +111,42 @@ export function IndustryDirectory({ industries, listings, production, sectors, w
     return <section className="csm-subsector" aria-label={t("全部细分", "All industries")}>
         <div className="csm-subsector-heading">
             <h2>{t("全部细分", "All industries")}</h2>
-            <button className="csm-subsector-back" type="button" onClick={close}>{t("‹ 返回行情", "‹ Back to market")}</button>
+            <button className="csm-subsector-back csm-button" type="button" onClick={close}>{t("‹ 返回行情", "‹ Back to market")}</button>
         </div>
         <div className="csm-subsector-filters">
-            <button type="button" aria-pressed={sector === -1} onClick={() => setSector(-1)}>{t("全部", "All")}</button>
-            {sectors.map((item, index) => item.canList !== false && <button key={index} type="button"
+            <button className="csm-button csm-segment" type="button" aria-pressed={sector === -1} onClick={() => setSector(-1)}>{t("全部", "All")}</button>
+            {sectors.map((item, index) => item.canList !== false && <button className="csm-button csm-segment" key={index} type="button"
                 aria-pressed={sector === index} onClick={() => setSector(index)}>
                 <i className="csm-dot" style={{ backgroundColor: item.color }} />{item.name}
             </button>)}
-            <input type="text" value={search} onChange={event => setSearch(event.target.value)}
+            <input className="csm-input" type="text" value={search} onChange={event => setSearch(event.target.value)}
                 aria-label={t("搜索细分", "Search industries")} placeholder={t("搜索细分行业…", "Search industries…")} />
-            <button className="csm-subsector-watched-filter" type="button" aria-pressed={onlyWatched} onClick={() => setOnlyWatched(value => !value)}>
+            <button className="csm-segment csm-button" type="button" aria-pressed={onlyWatched} onClick={() => setOnlyWatched(value => !value)}>
                 {t("★ 仅看已关注", "★ Watched only")}
             </button>
         </div>
         <div className="csm-subsector-highlights" role="group" aria-label={t("板块速览", "Industry highlights")}>
             {highlights.map(({ label, target, value, tone, empty }) => {
-                if (!target) return <div className="csm-subsector-highlight" key={label}><small>{label}</small><span>{empty}</span></div>;
+                if (!target) return <div className="csm-subsector-highlight csm-surface" key={label}><small className="csm-stat-caption">{label}</small><span>{empty}</span></div>;
                 const category = sectors[target.row.sector];
-                return <button className="csm-subsector-highlight" type="button" key={label}
+                return <button className="csm-subsector-highlight csm-surface" type="button" key={label}
                     onClick={() => openIndustry(target.row.sector, target.row.product)}
                     title={`${category.name} · ${target.name} · ${value}`}>
-                    <small>{label}</small>
+                    <small className="csm-stat-caption">{label}</small>
                     <span className="csm-subsector-highlight-value">
                         <i className="csm-dot" style={{ backgroundColor: category.color }} />
                         <strong>{target.name}</strong>
-                        <span data-tone={tone}>{value}</span>
+                        <span className="csm-badge" data-tone={tone}>{value}</span>
                     </span>
                 </button>;
             })}
         </div>
-        <div className="csm-subsector-line csm-subsector-labels">
+        <div className="csm-subsector-line csm-subsector-labels csm-table-head">
             <div className="csm-subsector-columns">
                 <span>{t("细分行业", "Industry")}</span>
                 <span>{t("上市 / 经营品牌", "Listed / local brands")}</span>
                 <span>{t("在岗", "Employees")}</span>
-                <button type="button" onClick={() => setAscending(value => !value)}
+                <button className="csm-table-sort" type="button" onClick={() => setAscending(value => !value)}
                     aria-label={ascending ? t("周期涨跌，当前升序", "Period change, ascending") : t("周期涨跌，当前降序", "Period change, descending")}
                     title={t("交易中个股的平均周期涨跌", "Mean period change of trading stocks")}>
                     {`${t("周期涨跌", "Period change")} ${ascending ? "↑" : "↓"}`}
@@ -162,8 +162,8 @@ export function IndustryDirectory({ industries, listings, production, sectors, w
                 const watchLabel = favorite ? t("取消关注 {0}", "Stop watching {0}", fullName) : t("关注 {0}", "Watch {0}", fullName);
                 const workerShare = employer ? 100 * row.workers / employer.row.workers : 0;
                 const changeTone = change === null || change === 0 ? undefined : change > 0 ? "rise" : "fall";
-                return <div key={key} className="csm-subsector-line">
-                    <button className="csm-subsector-columns" type="button" onClick={() => openIndustry(row.sector, row.product)}>
+                return <div key={key} className="csm-subsector-line csm-table-row">
+                    <button className="csm-subsector-columns csm-table-cell" type="button" onClick={() => openIndustry(row.sector, row.product)}>
                         <span className="csm-subsector-name" title={fullName} aria-label={fullName}>
                             <i className="csm-dot" style={{ backgroundColor: sectors[row.sector].color }} />
                             <strong>{name}</strong>
@@ -176,10 +176,10 @@ export function IndustryDirectory({ industries, listings, production, sectors, w
                                 <i style={{ width: `${workerShare}%`, backgroundColor: sectors[row.sector].color }} />
                             </span>
                         </span>
-                        <span><span className="csm-subsector-pill" data-tone={changeTone}>{change === null ? "—" : formatChange(change)}</span></span>
-                        <span><span className="csm-subsector-pill" data-tone={status?.tone} title={status?.label}>{status?.label ?? "—"}</span></span>
+                        <span><span className="csm-badge" data-tone={changeTone}>{change === null ? "—" : formatChange(change)}</span></span>
+                        <span><span className="csm-badge" data-tone={status?.tone} title={status?.label}>{status?.label ?? "—"}</span></span>
                     </button>
-                    <button className="csm-subsector-watch" type="button" aria-pressed={favorite}
+                    <button className="csm-subsector-watch csm-button csm-segment" type="button" aria-pressed={favorite}
                         aria-label={watchLabel} title={watchLabel} onClick={() => setWatched(row.sector, row.product, !favorite)}>
                         {favorite ? "★" : "☆"}
                     </button>

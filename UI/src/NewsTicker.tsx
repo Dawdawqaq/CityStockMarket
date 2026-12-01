@@ -51,7 +51,7 @@ export function NewsTicker({ openListing, cityName }: { openListing: (id: string
             <strong className="csm-news-label" title={cityName ? t("{0} 财经", "{0} Finance", cityName) : t("城市财经", "City Finance")}>{cityName ? t("{0} 财经", "{0} Finance", cityName) : t("城市财经", "City Finance")}</strong>
             <div className="csm-news-frame">
                 {item.listingId ? <Tooltip tooltip={item.text} key={sequence}>
-                    <button type="button" className="csm-news-message" aria-label={t("查看个股。{0}", "View stock. {0}", item.text)}
+                    <button type="button" className="csm-news-message csm-button" aria-label={t("查看个股。{0}", "View stock. {0}", item.text)}
                         onClick={() => openListing(item.listingId)} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
                         {item.text}
                     </button>
