@@ -588,12 +588,11 @@
     .csm-ipo-order .csm-treasury-actions { margin-top: 8rem; }
 }
 
-.csm-window .csm-subsector-entry { color: var(--csm-accent); }
 .csm-subsector-shortcuts {
     display: flex;
-    flex-wrap: wrap;
+    flex: 0 0 auto;
     align-items: center;
-    padding: 3rem 8rem 6rem;
+    padding: 3rem 9rem;
     border-bottom: 1px solid var(--csm-divider);
 }
 .csm-window .csm-subsector-shortcuts button {
@@ -617,8 +616,14 @@
     align-items: center;
 }
 .csm-subsector-heading { padding-bottom: 8rem; }
-.csm-subsector-heading h2 { font-size: 20rem; }
-.csm-window .csm-subsector-heading button { margin-left: auto; }
+.csm-subsector-heading h2 { flex: 1 1 0; font-size: 20rem; }
+.csm-window .csm-subsector-back {
+    flex: 0 0 auto;
+    padding: 5rem 12rem;
+    border-color: var(--csm-divider);
+    background-color: var(--csm-section-header);
+}
+.csm-window .csm-subsector-back:hover, .csm-window .csm-subsector-back:focus { border-color: var(--csm-accent); }
 .csm-subsector-filters { flex-wrap: wrap; padding-bottom: 8rem; }
 .csm-window .csm-subsector-filters button {
     display: flex;
@@ -631,16 +636,17 @@
     color: var(--csm-accent);
 }
 .csm-subsector-filters input {
-    width: 165rem;
+    width: 185rem;
     height: 27rem;
     margin: 2rem 5rem;
     padding: 3rem 7rem;
     border: 1px solid var(--csm-divider);
     border-radius: 3rem;
     color: var(--csm-text);
-    background-color: var(--csm-header-bg);
+    background-color: var(--csm-value-bg);
     font-size: 13rem;
 }
+.csm-subsector-filters input::placeholder { color: var(--csm-muted); }
 .csm-subsector-scroll { flex: 1 1 0; min-height: 0; overflow-x: hidden; overflow-y: auto; }
 .csm-subsector-line { border-bottom: 1px solid var(--csm-divider); }
 .csm-subsector-labels { color: var(--csm-muted); background-color: var(--csm-section-header); }
@@ -667,7 +673,6 @@
 .csm-subsector-columns > :nth-child(5) { flex: 0 0 20%; width: 20%; }
 .csm-window .csm-subsector-labels button { padding: 4rem 0; text-align: left; color: var(--csm-accent); background-color: transparent; }
 .csm-subsector-name strong { overflow: hidden; text-overflow: ellipsis; }
-.csm-subsector-name small { flex: 0 0 auto; margin-left: 8rem; color: var(--csm-muted); }
 .csm-subsector-watch, .csm-window button.csm-subsector-watch {
     flex: 0 0 70rem;
     width: 70rem;
@@ -677,3 +682,81 @@
 .csm-window button.csm-subsector-watch[aria-pressed="true"] { color: #ffcc69; }
 .csm-window button.csm-subsector-watch:hover, .csm-window button.csm-subsector-watch:focus { border-color: var(--csm-accent); }
 .csm-subsector-empty { padding: 20rem 10rem; color: var(--csm-muted); }
+
+.csm-window .csm-subsector-shortcuts .csm-subsector-entry {
+    flex: 0 0 auto;
+    margin: 0;
+    padding: 4rem 9rem;
+    border-color: var(--csm-divider);
+    color: var(--csm-accent);
+    background-color: var(--csm-section-header);
+}
+.csm-window .csm-subsector-shortcuts .csm-subsector-entry:hover,
+.csm-window .csm-subsector-shortcuts .csm-subsector-entry:focus { border-color: var(--csm-accent); }
+.csm-subsector-pins { display: flex; flex: 1 1 0; min-width: 0; flex-wrap: wrap; align-items: center; }
+.csm-window .csm-subsector-filters .csm-subsector-watched-filter {
+    padding: 4rem 10rem;
+    border: 1rem solid var(--csm-divider);
+    border-radius: 14rem;
+    background-color: var(--csm-section-header);
+}
+.csm-window .csm-subsector-filters .csm-subsector-watched-filter[aria-pressed="true"] {
+    border-color: #d5ac59;
+    color: #ffda89;
+    background-color: rgba(134, 91, 28, .32);
+}
+.csm-subsector-highlights {
+    display: flex;
+    flex: 0 0 auto;
+    padding-bottom: 10rem;
+}
+.csm-subsector-highlight, .csm-window button.csm-subsector-highlight {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 54rem;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: flex-start;
+    margin-right: 6rem;
+    padding: 6rem 10rem;
+    border: 1rem solid var(--csm-divider);
+    border-radius: 4rem;
+    background-color: var(--csm-section-header);
+    text-align: left;
+}
+.csm-subsector-highlight:last-child, .csm-window button.csm-subsector-highlight:last-child { margin-right: 0; }
+.csm-window button.csm-subsector-highlight:hover, .csm-window button.csm-subsector-highlight:focus { border-color: var(--csm-accent); }
+.csm-subsector-highlight small { color: var(--csm-muted); font-size: 11rem; }
+.csm-subsector-highlight > span { line-height: 20rem; font-size: 13rem; white-space: nowrap; }
+.csm-subsector-highlight-value { display: flex; align-items: center; max-width: 100%; }
+.csm-subsector-highlight-value strong { overflow: hidden; text-overflow: ellipsis; }
+.csm-subsector-highlight-value > span { flex-shrink: 0; margin-left: 8rem; }
+.csm-subsector-employment { display: flex; flex-direction: column; align-items: flex-start; font-variant-numeric: tabular-nums; }
+.csm-subsector-employment-track {
+    display: flex;
+    width: 65%;
+    height: 2rem;
+    margin-top: 2rem;
+    overflow: hidden;
+    background-color: var(--csm-divider);
+}
+.csm-subsector-employment-track i { height: 100%; }
+.csm-subsector-pill {
+    display: inline-block;
+    padding: 2rem 7rem;
+    border-radius: 10rem;
+    font-size: 12rem;
+    line-height: 16rem;
+    font-variant-numeric: tabular-nums;
+}
+.csm-subsector [data-tone="rise"] { color: var(--csm-rise); }
+.csm-subsector [data-tone="fall"] { color: var(--csm-fall); }
+.csm-subsector [data-tone="risk"] { color: #ffd68a; }
+.csm-subsector [data-tone="loss"] { color: #ffb4c2; }
+.csm-subsector [data-tone="gap"] { color: #b2c5d3; }
+.csm-subsector-pill[data-tone="rise"], .csm-red-up .csm-subsector-pill[data-tone="fall"] { background-color: rgba(65, 216, 128, .13); }
+.csm-subsector-pill[data-tone="fall"], .csm-red-up .csm-subsector-pill[data-tone="rise"] { background-color: rgba(255, 102, 139, .13); }
+.csm-subsector-pill[data-tone="risk"] { background-color: rgba(134, 91, 28, .54); }
+.csm-subsector-pill[data-tone="loss"] { background-color: rgba(125, 44, 62, .62); }
+.csm-subsector-pill[data-tone="gap"] { background-color: rgba(107, 132, 151, .13); }

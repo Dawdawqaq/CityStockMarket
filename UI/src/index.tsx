@@ -489,19 +489,21 @@ function MarketWindow({ close, companyRequest }: { close: () => void; companyReq
                                     <i className="csm-dot" style={{ backgroundColor: item.color }} />{item.name}
                                 </button>
                             )}
-                            <button className="csm-subsector-entry" type="button" onClick={() => setDirectory("all")}>{t("全部细分", "All industries")}</button>
                         </div>}
-                        {!portfolio && watchedRows.length > 0 && <div className="csm-subsector-shortcuts">
-                            {watchedRows.slice(0, 3).map(item => {
-                                const name = productLabel(t, translate, item.product);
-                                const label = `${sectors[item.sector].name} · ${name}`;
-                                return <button key={industryKey(item.sector, item.product)} type="button" title={label} aria-label={label}
-                                    aria-pressed={sector === item.sector && activeProduct === item.product} onClick={() => openIndustry(item.sector, item.product)}>
-                                    <i className="csm-dot" style={{ backgroundColor: sectors[item.sector].color }} />{name}
-                                </button>;
-                            })}
-                            {watchedRows.length > 3 && <button type="button" aria-label={t("查看全部已关注细分", "View all watched industries")}
-                                onClick={() => setDirectory("watched")}>{`+${watchedRows.length - 3}`}</button>}
+                        {!portfolio && <div className="csm-subsector-shortcuts">
+                            <div className="csm-subsector-pins">
+                                {watchedRows.slice(0, 3).map(item => {
+                                    const name = productLabel(t, translate, item.product);
+                                    const label = `${sectors[item.sector].name} · ${name}`;
+                                    return <button key={industryKey(item.sector, item.product)} type="button" title={label} aria-label={label}
+                                        aria-pressed={sector === item.sector && activeProduct === item.product} onClick={() => openIndustry(item.sector, item.product)}>
+                                        <i className="csm-dot" style={{ backgroundColor: sectors[item.sector].color }} />{name}
+                                    </button>;
+                                })}
+                                {watchedRows.length > 3 && <button type="button" aria-label={t("查看全部已关注细分", "View all watched industries")}
+                                    onClick={() => setDirectory("watched")}>{`+${watchedRows.length - 3}`}</button>}
+                            </div>
+                            <button className="csm-subsector-entry" type="button" onClick={() => setDirectory("all")}>{t("全部细分 ▸", "All industries ▸")}</button>
                         </div>}
                         {!portfolio && sector < 0 && <div className="csm-industry">
                             {sampled ? <IndustryCounts brands={localBrands} listed={listings.length} hint={listingHint} /> : <small>{t("等待本市企业数据", "Waiting for local business data")}</small>}

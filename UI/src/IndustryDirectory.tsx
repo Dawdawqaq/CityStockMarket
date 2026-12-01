@@ -45,12 +45,12 @@ export function IndustryDirectory({ industries, listings, production, sectors, w
     const [onlyWatched, setOnlyWatched] = useState(initiallyWatched);
     const [ascending, setAscending] = useState(false);
     const marketData = useMemo(() => {
-        const byIndustry = new Map<string, { totalChange: number; quotes: number; profit: number; reports: number; warning: boolean }>();
+        const byIndustry = new Map<string, { totalChange: number; quotes: number; profit: number; reports: number; warnings: number }>();
         for (const listing of listings) {
             const key = industryKey(listing.sector, listing.product);
             let totals = byIndustry.get(key);
             if (!totals) {
-                totals = { totalChange: 0, quotes: 0, profit: 0, reports: 0, warning: false };
+                totals = { totalChange: 0, quotes: 0, profit: 0, reports: 0, warnings: 0 };
                 byIndustry.set(key, totals);
             }
             if (listing.active && listing.open > 0 && listing.price > 0) {
@@ -61,9 +61,10 @@ export function IndustryDirectory({ industries, listings, production, sectors, w
                 totals.profit += listing.profit;
                 totals.reports++;
             }
-            totals.warning ||= listing.delistingWarning === true;
+            if (listing.delistingWarning) totals.warnings++;
         }
-        const shortages = new Set(production.filter(row => row.consumption > 0 && row.production <= row.consumption * .8).map(row => row.product));
+        const shortages = new Map(production.filter(row => row.consumption > 0 && row.production <= row.consumption * .5)
+            .map(row => [row.product, Math.min(100, Math.round((1 - row.production / row.consumption) * 100))]));
         return { byIndustry, shortages };
     }, [listings, production]);
     const query = search.trim().toLowerCase();
@@ -77,10 +78,13 @@ export function IndustryDirectory({ industries, listings, production, sectors, w
         if (query && !`${name} ${row.product} ${aliases} ${sectors[row.sector].name}`.toLowerCase().includes(query)) return [];
         const totals = marketData.byIndustry.get(key);
         const change = totals && totals.quotes > 0 ? totals.totalChange / totals.quotes : null;
-        const status = totals?.warning ? t("清算预警", "Liquidation warning")
-            : totals && totals.reports > 0 && totals.profit < 0 ? t("上市样本合计亏损", "Listed sample loss")
-            : marketData.shortages.has(row.product) ? t("全市资源缺口", "Citywide resource gap") : "";
-        return [{ row, key, name, change, status }];
+        const warnings = totals?.warnings ?? 0;
+        const profit = totals?.profit ?? 0;
+        const gap = (row.localBrands > 0 || row.listedBrands > 0) ? marketData.shortages.get(row.product) : undefined;
+        const status = warnings > 0 ? { tone: "risk", label: t("{0} 只股有清算风险", "{0} stocks at risk of liquidation", formatCount(warnings)) }
+            : profit < 0 ? { tone: "loss", label: t("上市企业合计亏损", "Listed companies in the red") }
+            : gap !== undefined ? { tone: "gap", label: t("本地产量缺口 {0}%", "Local supply gap {0}%", gap) } : null;
+        return [{ row, key, name, change, status, warnings, profit }];
     }).sort((a, b) => {
         if (a.change === null && b.change !== null) return 1;
         if (a.change !== null && b.change === null) return -1;
@@ -88,10 +92,26 @@ export function IndustryDirectory({ industries, listings, production, sectors, w
         return changeOrder || a.row.sector - b.row.sector || a.name.localeCompare(b.name);
     });
 
+    const leader = rows.reduce<(typeof rows)[number] | undefined>((best, row) =>
+        row.change !== null && row.change > (best?.change ?? 0) ? row : best, undefined);
+    const concern = rows.reduce<(typeof rows)[number] | undefined>((worst, row) =>
+        (row.warnings > 0 || row.profit < 0) && (!worst || row.warnings > worst.warnings ||
+            (row.warnings === worst.warnings && row.profit < worst.profit)) ? row : worst, undefined);
+    const employer = rows.reduce<(typeof rows)[number] | undefined>((largest, row) =>
+        row.row.workers > (largest?.row.workers ?? 0) ? row : largest, undefined);
+    const highlights = [
+        { label: t("领涨细分", "Leading gains"), target: leader, value: leader?.change != null ? formatChange(leader.change) : "", tone: "rise",
+            empty: t("暂无上涨细分", "No industries in positive territory") },
+        { label: t("经营风险", "Under pressure"), target: concern, value: concern?.status?.label ?? "", tone: concern?.status?.tone,
+            empty: t("暂无亏损或清算预警", "No losses or liquidation alerts") },
+        { label: t("用工最多", "Largest employer"), target: employer, value: employer ? t("{0} 人在岗", "{0} employed", formatCount(employer.row.workers)) : "",
+            empty: t("暂无在岗数据", "No employment data") }
+    ];
+
     return <section className="csm-subsector" aria-label={t("全部细分", "All industries")}>
         <div className="csm-subsector-heading">
             <h2>{t("全部细分", "All industries")}</h2>
-            <button type="button" onClick={close}>{t("返回行情", "Back to market")}</button>
+            <button className="csm-subsector-back" type="button" onClick={close}>{t("‹ 返回行情", "‹ Back to market")}</button>
         </div>
         <div className="csm-subsector-filters">
             <button type="button" aria-pressed={sector === -1} onClick={() => setSector(-1)}>{t("全部", "All")}</button>
@@ -100,10 +120,26 @@ export function IndustryDirectory({ industries, listings, production, sectors, w
                 <i className="csm-dot" style={{ backgroundColor: item.color }} />{item.name}
             </button>)}
             <input type="text" value={search} onChange={event => setSearch(event.target.value)}
-                aria-label={t("搜索细分", "Search industries")} placeholder={t("搜索细分", "Search industries")} />
-            <button type="button" aria-pressed={onlyWatched} onClick={() => setOnlyWatched(value => !value)}>
-                {t("仅看已关注", "Watched only")}
+                aria-label={t("搜索细分", "Search industries")} placeholder={t("搜索细分行业…", "Search industries…")} />
+            <button className="csm-subsector-watched-filter" type="button" aria-pressed={onlyWatched} onClick={() => setOnlyWatched(value => !value)}>
+                {t("★ 仅看已关注", "★ Watched only")}
             </button>
+        </div>
+        <div className="csm-subsector-highlights" role="group" aria-label={t("板块速览", "Industry highlights")}>
+            {highlights.map(({ label, target, value, tone, empty }) => {
+                if (!target) return <div className="csm-subsector-highlight" key={label}><small>{label}</small><span>{empty}</span></div>;
+                const category = sectors[target.row.sector];
+                return <button className="csm-subsector-highlight" type="button" key={label}
+                    onClick={() => openIndustry(target.row.sector, target.row.product)}
+                    title={`${category.name} · ${target.name} · ${value}`}>
+                    <small>{label}</small>
+                    <span className="csm-subsector-highlight-value">
+                        <i className="csm-dot" style={{ backgroundColor: category.color }} />
+                        <strong>{target.name}</strong>
+                        <span data-tone={tone}>{value}</span>
+                    </span>
+                </button>;
+            })}
         </div>
         <div className="csm-subsector-line csm-subsector-labels">
             <div className="csm-subsector-columns">
@@ -122,20 +158,26 @@ export function IndustryDirectory({ industries, listings, production, sectors, w
         <div className="csm-subsector-scroll">
             {rows.map(({ row, key, name, change, status }) => {
                 const favorite = watched.has(key);
-                const watchLabel = favorite ? t("取消关注 {0}", "Stop watching {0}", name) : t("关注 {0}", "Watch {0}", name);
+                const fullName = `${sectors[row.sector].name} · ${name}`;
+                const watchLabel = favorite ? t("取消关注 {0}", "Stop watching {0}", fullName) : t("关注 {0}", "Watch {0}", fullName);
+                const workerShare = employer ? 100 * row.workers / employer.row.workers : 0;
+                const changeTone = change === null || change === 0 ? undefined : change > 0 ? "rise" : "fall";
                 return <div key={key} className="csm-subsector-line">
                     <button className="csm-subsector-columns" type="button" onClick={() => openIndustry(row.sector, row.product)}>
-                        <span className="csm-subsector-name">
+                        <span className="csm-subsector-name" title={fullName} aria-label={fullName}>
                             <i className="csm-dot" style={{ backgroundColor: sectors[row.sector].color }} />
                             <strong>{name}</strong>
-                            <small>{sectors[row.sector].name}</small>
                         </span>
                         <span>{`${formatCount(row.listedBrands)} / ${formatCount(row.localBrands)}`}</span>
-                        <span>{formatCount(row.workers)}</span>
-                        <span className={change === null || change === 0 ? "" : change > 0 ? "csm-up" : "csm-down"}>
-                            {change === null ? "—" : formatChange(change)}
+                        <span className="csm-subsector-employment" title={employer ?
+                            t("相当于当前筛选中用工最多细分的 {0}%", "{0}% of the largest industry by employment in this view", Math.round(workerShare)) : undefined}>
+                            <span>{formatCount(row.workers)}</span>
+                            <span className="csm-subsector-employment-track" aria-hidden="true">
+                                <i style={{ width: `${workerShare}%`, backgroundColor: sectors[row.sector].color }} />
+                            </span>
                         </span>
-                        <span title={status}>{status || "—"}</span>
+                        <span><span className="csm-subsector-pill" data-tone={changeTone}>{change === null ? "—" : formatChange(change)}</span></span>
+                        <span><span className="csm-subsector-pill" data-tone={status?.tone} title={status?.label}>{status?.label ?? "—"}</span></span>
                     </button>
                     <button className="csm-subsector-watch" type="button" aria-pressed={favorite}
                         aria-label={watchLabel} title={watchLabel} onClick={() => setWatched(row.sector, row.product, !favorite)}>
