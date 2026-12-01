@@ -489,9 +489,9 @@ function MarketWindow({ close, companyRequest }: { close: () => void; companyReq
                                     <i className="csm-dot" style={{ backgroundColor: item.color }} />{item.name}
                                 </button>
                             )}
-                        </div>}
-                        {!portfolio && <div className="csm-subsector-shortcuts">
                             <button className="csm-subsector-entry" type="button" onClick={() => setDirectory("all")}>{t("全部细分", "All industries")}</button>
+                        </div>}
+                        {!portfolio && watchedRows.length > 0 && <div className="csm-subsector-shortcuts">
                             {watchedRows.slice(0, 3).map(item => {
                                 const name = productLabel(t, translate, item.product);
                                 const label = `${sectors[item.sector].name} · ${name}`;
