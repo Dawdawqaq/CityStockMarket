@@ -10,6 +10,7 @@ import { FloatingButton, Tooltip } from "cs2/ui";
 import { BusinessChart } from "./BusinessChart";
 import { MarketIndexPanel, MonthlyStockChart, TimeRangeSwitch, labelMonth, type MarketSummary } from "./GrowthChart";
 import { CompanyManagement } from "./CompanyManagement";
+import { SortHeader } from "./SortHeader";
 import { IndustryDirectory, industryKey } from "./IndustryDirectory";
 import { IpoPanel } from "./IpoPanel";
 import { NewsTicker } from "./NewsTicker";
@@ -478,7 +479,7 @@ function MarketWindow({ close, companyRequest }: { close: () => void; companyReq
                 {portfolio && <PortfolioSummary cash={cash} holdings={filtered} />}
                 {ipoView ? <CompanyManagement key={managementRequest} initialListingId={managedListingId} listings={listings} sectors={sectors}
                     automatic={overview.manualIpo !== true} formatCash={wholeMoney} formatCount={count}
-                    openHolding={id => { setSelection(id); setView("portfolio"); }}
+                    openHolding={id => { setSelection(id); setView("portfolio"); }} openMarket={openNewsListing}
                     ipo={<IpoPanel manual={overview.manualIpo === true} sectors={sectors} formatPrice={money} getProductName={key => productLabel(t, translate, key)}
                         aliasLimit={snapshot.aliasLimit} locate={(id, name) => locateBranch(id, false, name)} locatingId={pendingFocus?.id} focusError={focusError} />} /> : indexView ? <MarketIndexPanel title={indexTitle} summary={overview.marketSummary} sectors={sectors}
                     formatCash={wholeMoney} formatCompactCash={displayWholeMoney} openListing={openNewsListing}
@@ -524,16 +525,9 @@ function MarketWindow({ close, companyRequest }: { close: () => void; companyReq
                             {portfolio ? <>
                                 <div className="csm-holding-metric">{t("市值 / 成本均价", "Value / Avg. cost")}</div>
                                 <div className="csm-holding-metric">{t("浮动盈亏", "Unrealized P/L")}</div>
-                            </> : marketSortColumns(t).map(({ field, label, className }) => {
-                                const order = sort?.field === field ? sort.direction : undefined;
-                                const hint = order === "descending" ? t("当前降序，点击切换升序", "Descending. Click to sort ascending.")
-                                    : order === "ascending" ? t("当前升序，点击恢复默认顺序", "Ascending. Click to restore the default order.") : t("点击按此列降序", "Click to sort descending.");
-                                return <button key={field} type="button" className={`${className} csm-sort`} data-direction={order}
-                                    aria-label={`${label}，${hint}`} title={hint} onClick={() => setSort(current => nextMarketSort(current, field))}>
-                                    {label}
-                                    <span className="csm-sort-arrows" aria-hidden="true"><i className="csm-sort-asc" /><i className="csm-sort-desc" /></span>
-                                </button>;
-                            })}
+                            </> : marketSortColumns(t).map(({ field, label, className }) =>
+                                <SortHeader key={field} className={className} label={label} resets direction={sort?.field === field ? sort.direction : undefined}
+                                    onClick={() => setSort(current => nextMarketSort(current, field))} />)}
                         </div>}
                         <div className="csm-list-scroll">
                             {filtered.map(item => (
@@ -867,6 +861,7 @@ function CompanyDetail({ listing, bars, business, aliasLimit, hint, locate, loca
                         <div className="csm-company-actions">
                             <button type="button" aria-expanded={editingAlias} onClick={() => { setAliasDraft(listing.alias ?? ""); setEditingAlias(open => !open); }}>{t("修改名称", "Rename")}</button>
                             <button type="button" onClick={locate} disabled={locatePending}>{t("地图定位", "Locate")}</button>
+                            <button type="button" onClick={manage}>{t("管理企业", "Manage company")}</button>
                         </div>
                     </div>
                     {business && <BusinessBreakdown main={listing.sector} business={business} expanded={businessOpen}
@@ -894,7 +889,6 @@ function CompanyDetail({ listing, bars, business, aliasLimit, hint, locate, loca
                     <div><small>{valueLabel}</small><strong>{value}</strong></div>
                 </div>
                 {listing.active && <ValuationFactors hint={hint} estimate={listing.valuation} dividendRate={listing.monthlyDividendRate} />}
-                <button className="csm-relief-toggle" type="button" onClick={manage}>{t("管理企业", "Manage company")}</button>
             </div>
         </>
     );

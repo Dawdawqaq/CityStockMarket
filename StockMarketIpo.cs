@@ -6,6 +6,21 @@ namespace CityStockMarket
 {
     public sealed partial class StockMarketSystem
     {
+        private readonly Dictionary<string, (int Month, long Order)> ipoArrival = new Dictionary<string, (int, long)>(StringComparer.Ordinal);
+        private long ipoArrivalOrder;
+
+        private void ObserveIpoCandidates(int month)
+        {
+            // 候选时间只反映当前会话内首次满足门槛的采样，落选后重新达标时重新入队。
+            foreach (string id in ipoArrival.Keys.ToArray())
+                if (!candidates.TryGetValue(id, out var candidate) || delistingSave.Suspended.ContainsKey(id) || !MeetsIpoThreshold(candidate))
+                    ipoArrival.Remove(id);
+            long order = ++ipoArrivalOrder;
+            foreach (var pair in candidates)
+                if (!ipoArrival.ContainsKey(pair.Key) && !delistingSave.Suspended.ContainsKey(pair.Key) && MeetsIpoThreshold(pair.Value))
+                    ipoArrival.Add(pair.Key, (month, order));
+        }
+
         private Listing AdmitBrand(string id, MarketCandidate candidate, int? issuePrice = null)
         {
             var listing = new Listing { Id = id, Name = id };
@@ -14,6 +29,7 @@ namespace CityStockMarket
             Book.Listings.Add(listing);
             listedById.Add(id, listing);
             candidates.Remove(id);
+            ipoArrival.Remove(id);
             return listing;
         }
 
@@ -38,8 +54,10 @@ namespace CityStockMarket
             var estimate = EstimateListing(candidate.Statistics);
             int suggested = estimate?.FairPrice ?? 0;
             var range = suggested > 0 ? MarketAdmission.IssuePriceBand(suggested) : (Minimum: 0, Maximum: 0);
+            ipoArrival.TryGetValue(pair.Key, out var arrival);
             return new
             {
+                candidateMonth = arrival.Month, candidateOrder = arrival.Order,
                 id = pair.Key, name = GetBrandDisplayName(candidate.Brand, pair.Key),
                 sector = (int)candidate.Sector, product = candidate.Product, workers = candidate.Statistics.Workers,
                 locations = candidate.Statistics.Locations, capacity = candidate.Statistics.Capacity, margin = estimate?.Margin,

@@ -159,6 +159,8 @@ namespace CityStockMarket
             TotalReportingLocations = 0;
             calibrationSamples = 0;
             calibrationRecipients.Clear();
+            ipoArrival.Clear();
+            ipoArrivalOrder = 0;
             branchSites.Clear();
             cityReady = false;
             sampled = false;
@@ -411,6 +413,7 @@ namespace CityStockMarket
             int openSlots = MarketAdmission.OpenSlots(targetCapacity, occupiedSlots, Book.Listings.Count);
             if (openSlots > 0 && Settings.ApprovalMode == IpoApprovalMode.Automatic)
                 ListNewBrands(sectorCounts, targetCapacity, openSlots);
+            ObserveIpoCandidates(sampleMonth);
             BuildIndustryOverview();
             long totalWorkers = 0;
             long totalLocations = 0;

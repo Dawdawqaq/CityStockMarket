@@ -24,6 +24,8 @@ namespace CityStockMarket
             {
                 if (!delistingSave.Suspended.Remove(id))
                     return MarketText.Get("这家企业的上市资格已恢复。", "This brand is already eligible again.");
+                candidates.Remove(id);
+                ipoArrival.Remove(id);
                 IndustryRevision++;
                 return MarketText.Get("上市资格已恢复。下一轮采样后按当前规则重新评估。", "Eligibility restored. The brand will be evaluated under current rules after the next sample.");
             }
@@ -40,6 +42,7 @@ namespace CityStockMarket
             string name = listing.DisplayName;
             delistingSave.Suspended[id] = name.Length <= DelistingSaveSystem.TextLimit ? name : id;
             candidates.Remove(id);
+            ipoArrival.Remove(id);
             PublishRemoval(listing);
             if (listing.ExemptFromActiveSlots)
                 return MarketText.Get($"已主动退市 {name}。该品牌暂停上市资格。", $"{name} was delisted and is now blocked from relisting.");

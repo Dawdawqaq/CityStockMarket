@@ -3,6 +3,7 @@ import { bindValue, trigger, useValue } from "cs2/api";
 import { bindJsonValue, useJsonValue } from "./jsonBinding";
 import { ReliefPanel } from "./ReliefPanel";
 import { useMarketText } from "./i18n";
+import { compareSortValues, SortHeader, SortDirection } from "./SortHeader";
 
 interface ManagedListing {
     id: string;
@@ -12,6 +13,7 @@ interface ManagedListing {
     locations: number;
     workers: number;
     shares: number;
+    active: boolean;
     operatingMargin?: number;
     exemptFromSlots?: boolean;
 }
@@ -31,6 +33,7 @@ interface Props {
     formatCount: (value: number) => string;
     formatCash: (value: number) => string;
     openHolding: (id: string) => void;
+    openMarket: (id: string) => void;
 }
 
 function margin(company: ManagedListing) {
@@ -41,21 +44,31 @@ function isManagedListing(row: SuspendedBrand | ManagedListing): row is ManagedL
     return "ticker" in row;
 }
 
-export function CompanyManagement({ initialListingId, listings, sectors, automatic, ipo, formatCount, formatCash, openHolding }: Props) {
+export function CompanyManagement({ initialListingId, listings, sectors, automatic, ipo, formatCount, formatCash, openHolding, openMarket }: Props) {
     const t = useMarketText();
     const suspended = useJsonValue(suspendedBinding);
     const receipt = useValue(statusBinding);
     const [view, setView] = useState<"listed" | "ipo" | "suspended">("listed");
     const [id, select] = useState(initialListingId);
-    const [sort, setSort] = useState<"workers" | "locations" | "margin">("workers");
+    const [query, setQuery] = useState("");
+    const [sort, setSort] = useState<{ field: "workers" | "locations" | "margin"; direction: SortDirection }>({ field: "workers", direction: "descending" });
     const [confirm, setConfirm] = useState<ManagedListing | null>(null);
     const [pending, setPending] = useState(0);
     const [feedback, setFeedback] = useState("");
-    const selected = (view === "listed" ? listings : suspended).find(row => row.id === id) ?? (view === "listed" ? listings[0] : suspended[0]);
-    const company = view === "listed" ? listings.find(row => row.id === selected?.id) : undefined;
-    const sorted = [...listings].sort((a, b) => sort === "margin"
-        ? (margin(a) ?? Infinity) - (margin(b) ?? Infinity) || a.name.localeCompare(b.name)
-        : b[sort] - a[sort] || a.name.localeCompare(b.name));
+    const matches = (row: SuspendedBrand) => row.name.toLowerCase().includes(query.trim().toLowerCase());
+    const sorted = listings.filter(row => matches(row) || String(row.ticker).includes(query.trim())).sort((a, b) => {
+        const value = (company: ManagedListing) => sort.field === "margin" ? margin(company) : company[sort.field];
+        return compareSortValues(value(a), value(b), sort.direction) || a.name.localeCompare(b.name);
+    });
+    const rows: (ManagedListing | SuspendedBrand)[] = view === "listed"
+        ? sorted : suspended.filter(matches).sort((a, b) => a.name.localeCompare(b.name));
+    const selected = rows.find(row => row.id === id) ?? rows[0];
+    const company = selected && isManagedListing(selected) ? selected : undefined;
+    const columns = [
+        { field: "workers", label: t("在岗", "Staff") },
+        { field: "locations", label: t("营业点", "Sites") },
+        { field: "margin", label: t("利润率", "Margin") }
+    ] as const;
 
     useEffect(() => {
         if (!pending) return;
@@ -84,34 +97,49 @@ export function CompanyManagement({ initialListingId, listings, sectors, automat
     const currentMargin = company ? margin(company) : null;
     return <section className="csm-management">
         <nav className="csm-management-nav" aria-label={t("企业管理", "Company management")}>
-            <button type="button" aria-pressed={view === "listed"} onClick={() => { setConfirm(null); setView("listed"); }}>{t("已上市", "Listed")}</button>
+            <button type="button" aria-pressed={view === "listed"} onClick={() => { setConfirm(null); setQuery(""); setView("listed"); }}>{t("已上市 {0}", "Listed {0}", listings.length)}</button>
             <button type="button" aria-pressed={view === "ipo"} onClick={() => { setConfirm(null); setView("ipo"); }}>{t("待上市", "IPO candidates")}</button>
-            <button type="button" aria-pressed={view === "suspended"} onClick={() => { setConfirm(null); setView("suspended"); }}>{t("已退市", "Delisted")}</button>
+            <button type="button" aria-pressed={view === "suspended"} onClick={() => { setConfirm(null); setQuery(""); setView("suspended"); }}>{t("已退市 {0}", "Delisted {0}", suspended.length)}</button>
         </nav>
         {feedback && <div className="csm-management-receipt" role="status">{feedback}</div>}
         {view === "ipo" ? ipo : <div className="csm-body csm-ipo">
             <aside className="csm-list">
-                {view === "listed" && <div className="csm-management-sort">
-                    <button type="button" aria-pressed={sort === "workers"} onClick={() => setSort("workers")}>{t("在岗 ↓", "Staff ↓")}</button>
-                    <button type="button" aria-pressed={sort === "locations"} onClick={() => setSort("locations")}>{t("营业点 ↓", "Locations ↓")}</button>
-                    <button type="button" aria-pressed={sort === "margin"} onClick={() => setSort("margin")}>{t("利润率 ↑", "Margin ↑")}</button>
-                </div>}
+                <div className="csm-management-search">
+                    <input type="text" aria-label={t("搜索企业", "Search companies")}
+                        placeholder={view === "listed" ? t("搜索企业或股票代码…", "Search name or ticker…") : t("搜索已退市企业…", "Search delisted companies…")}
+                        value={query} onChange={event => { setQuery(event.target.value); setConfirm(null); }} />
+                </div>
+                <div className="csm-row csm-labels csm-management-list-row">
+                    <span className="csm-brand">{t("企业", "Company")}</span>
+                    {view === "listed" ? columns.map(({ field, label }) => <SortHeader key={field} className="csm-management-number" label={label}
+                        direction={sort.field === field ? sort.direction : undefined}
+                        onClick={() => setSort(current => ({ field, direction: current.field === field && current.direction === "descending" ? "ascending" : "descending" }))} />)
+                        : <small>{t("暂停上市资格", "Listing suspended")}</small>}
+                </div>
                 <div className="csm-list-scroll">
-                    {(view === "listed" ? sorted : [...suspended].sort((a, b) => a.name.localeCompare(b.name))).map(row =>
-                        <button key={row.id} type="button" className="csm-row csm-stock csm-ipo-row" aria-pressed={selected?.id === row.id}
+                    {rows.map(row =>
+                        <button key={row.id} type="button" className="csm-row csm-stock csm-management-list-row" aria-pressed={selected?.id === row.id}
                             onClick={() => { select(row.id); setConfirm(null); }}>
                             <span className="csm-brand">
                                 {isManagedListing(row) && <i className="csm-dot" style={{ backgroundColor: sectors[row.sector]?.color }} />}
                                 <span className="csm-brand-title" title={row.name}>{row.name}</span>
                             </span>
-                            {isManagedListing(row) && <small>{sort === "workers" ? formatCount(row.workers) : sort === "locations" ? formatCount(row.locations)
-                                : margin(row) == null ? "—" : `${margin(row)?.toFixed(1)}%`}</small>}
+                            {isManagedListing(row) && <>
+                                <span className="csm-management-number">{formatCount(row.workers)}</span>
+                                <span className="csm-management-number">{formatCount(row.locations)}</span>
+                                <span className="csm-management-number">{margin(row) == null ? "—" : `${margin(row)?.toFixed(1)}%`}</span>
+                            </>}
                         </button>)}
-                    {!selected && <p className="csm-empty">{view === "listed" ? t("暂无上市企业。", "No listed companies.") : t("暂无主动退市企业。", "No voluntarily delisted companies.")}</p>}
+                    {!selected && <p className="csm-empty">{query.trim() ? t("没有匹配的企业。", "No matching companies.") : view === "listed" ? t("暂无上市企业。", "No listed companies.") : t("暂无主动退市企业。", "No voluntarily delisted companies.")}</p>}
                 </div>
             </aside>
             <section className="csm-treasury csm-ipo-detail csm-management-detail">
-                {selected && <h2>{selected.name}</h2>}
+                {selected && <div className="csm-ipo-heading">
+                    <h2 title={selected.name}>{selected.name}</h2>
+                    {company && <div className="csm-company-actions">
+                        <button type="button" onClick={() => openMarket(company.id)}>{t("查看行情", "View quote")}</button>
+                    </div>}
+                </div>}
                 {company && <>
                     <div className="csm-treasury-balances">
                         <div className="csm-treasury-metric"><span>{t("板块与席位", "Sector and seat")}</span><strong>{sectors[company.sector]?.name}</strong>
@@ -127,7 +155,7 @@ export function CompanyManagement({ initialListingId, listings, sectors, automat
                         <strong>{t("主动退市", "Voluntary delisting")}</strong>
                         {company.shares > 0 ? <>
                             <p>{t("请先处理全部持仓。停牌股票须等待恢复交易或满足清算条件。", "Close the position first. For halted shares, wait for trading to resume or for liquidation eligibility.")}</p>
-                            <button type="button" onClick={() => openHolding(company.id)}>{t("前往持仓", "Open portfolio")}</button>
+                            <button type="button" onClick={() => openHolding(company.id)}>{company.active ? t("前往持仓处理", "Manage position") : t("查看停牌持仓", "Review halted position")}</button>
                         </> : confirm?.id === company.id && confirm.ticker === company.ticker ? <>
                             <p>{t("退市会清除个股行情历史并暂停该品牌的上市资格。企业继续在城内经营。", "Delisting clears its stock history and blocks relisting. The business continues operating in the city.")}</p>
                             <p>{automatic ? t("自动补位在下一轮采样发生，仍受容量和板块配额限制。", "Automatic admission resumes next sample, subject to seat and sector limits.")
@@ -138,7 +166,9 @@ export function CompanyManagement({ initialListingId, listings, sectors, automat
                     </div>
                 </>}
                 {view === "suspended" && selected && <div className="csm-management-action">
-                    <p>{t("该品牌继续在城内经营。恢复资格后，将按现行 IPO 门槛和配额重新审核。", "The brand can still operate locally. Restoring eligibility puts it back under current IPO rules and quotas.")}</p>
+                    <strong>{t("上市资格已暂停", "Listing eligibility suspended")}</strong>
+                    <p>{automatic ? t("恢复资格后，交易所从下一轮采样起按当前门槛和席位自动评估。", "After restoration, automatic admission will review the brand from the next sample under current rules.")
+                        : t("恢复资格后，达标企业会在下一轮采样进入「待上市」，由你审批。", "After restoration, the brand reappears in IPO candidates on the next sample if eligible.")}</p>
                     <button type="button" disabled={Boolean(pending)} onClick={() => submit(selected, true, 0)}>{t("恢复上市资格", "Restore listing eligibility")}</button>
                 </div>}
             </section>

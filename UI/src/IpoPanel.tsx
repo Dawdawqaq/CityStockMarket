@@ -3,6 +3,8 @@ import { bindValue, trigger, useValue } from "cs2/api";
 import { Tooltip } from "cs2/ui";
 import { useMarketText } from "./i18n";
 import { bindJsonValue, useJsonValue } from "./jsonBinding";
+import { labelMonth } from "./GrowthChart";
+import { compareSortValues, SortHeader, SortDirection } from "./SortHeader";
 
 interface Candidate {
     id: string;
@@ -17,6 +19,8 @@ interface Candidate {
     minimum: number;
     maximum: number;
     sectorFull: boolean;
+    candidateMonth: number;
+    candidateOrder: number;
 }
 
 interface Queue {
@@ -52,13 +56,36 @@ export function IpoPanel({ manual, sectors, formatPrice, getProductName, aliasLi
     const queue = useJsonValue(queueBinding);
     const receipt = useValue(receiptBinding);
     const [selectedId, setSelectedId] = useState("");
+    const [search, setSearch] = useState("");
+    const [readyOnly, setReadyOnly] = useState(false);
+    const [sort, setSort] = useState<{ field: "arrival" | "price"; direction: SortDirection } | null>(null);
     const [draft, setDraft] = useState<{ value: string; suggestion: number } | null>(null);
     const [feedback, setFeedback] = useState("");
     const [aliases, setAliases] = useState<ReadonlyMap<string, string>>(() => new Map());
     const [editingName, setEditingName] = useState(false);
     const [pending, setPending] = useState(0);
     const inFlight = useRef(0);
-    const candidate = queue.rows.find(row => row.id === selectedId) ?? queue.rows[0];
+    const ready = (row: Candidate) => queue.openSlots > 0 && !row.sectorFull && (!manual || row.suggested > 0);
+    const query = search.trim().toLowerCase();
+    const candidateName = (row: Candidate) => aliases.get(row.id)?.trim() || row.name;
+    const rows = queue.rows.filter(row => (!readyOnly || ready(row)) && `${candidateName(row)} ${row.name}`.toLowerCase().includes(query))
+        .sort((a, b) => {
+            if (!sort) return Number(ready(b)) - Number(ready(a)) || b.workers - a.workers || a.name.localeCompare(b.name);
+            const value = (row: Candidate) => (sort.field === "price" ? row.suggested : row.candidateOrder) || null;
+            return compareSortValues(value(a), value(b), sort.direction) || a.name.localeCompare(b.name);
+        });
+    const candidate = rows.find(row => row.id === selectedId) ?? rows[0];
+
+    function changeSort(field: "arrival" | "price") {
+        setSort(current => ({ field, direction: current?.field === field && current.direction === "descending" ? "ascending" : "descending" }));
+    }
+
+    function candidateStatus(row: Candidate) {
+        if (ready(row)) return manual ? t("可审批", "Ready for approval") : t("可自动挂牌", "Ready for automatic listing");
+        if (queue.openSlots === 0) return t("等席位", "Waiting for seat");
+        if (row.sectorFull) return t("板块满额", "Sector full");
+        return t("等利润样本", "Waiting for profit sample");
+    }
 
     useEffect(() => {
         setDraft(null);
@@ -88,6 +115,7 @@ export function IpoPanel({ manual, sectors, formatPrice, getProductName, aliasLi
     const block = !candidate ? "" : !queue.openSlots
         ? t("交易所已无可用席位。", "No open exchange seats.")
         : candidate.sectorFull ? t("细分均衡下该板块的配额已满。可等席位释放，或在「交易所 → 新股选取模式」切到规模优先，等下一轮采样生效。", "This sector is full under Balanced. Wait for a seat, or switch Listing selection to Workforce first and wait for the next sample.")
+        : !manual ? ""
         : !suggested ? t("等待有效利润样本。", "Waiting for a valid profit sample.")
         : draft && draft.suggestion !== suggested ? t("建议价已更新，请重新输入或采用建议价。", "The suggested price changed. Re-enter the price or use the new suggestion.")
         : price < candidate.minimum || price > candidate.maximum ? t("请输入区间内的发行价，最多两位小数。", "Enter a price within the range, with up to two decimals.") : "";
@@ -107,17 +135,39 @@ export function IpoPanel({ manual, sectors, formatPrice, getProductName, aliasLi
                 <strong>{manual ? t("待审批品牌", "IPO candidates") : t("自动上市 · 系统定价", "Automatic listing · System pricing")}</strong>
                 <span>{t("可用席位 {0} · 候选 {1}", "Open seats {0} · Candidates {1}", queue.openSlots, queue.rows.length)}</span>
             </div>
-            <div className="csm-row csm-labels csm-ipo-row">
-                <span>{t("品牌", "Brand")}</span>
-                <span>{t("建议发行价", "Suggested price")}</span>
+            <div className="csm-management-search">
+                <input type="text" value={search} disabled={Boolean(pending)} onChange={event => setSearch(event.target.value)}
+                    aria-label={t("搜索候选企业", "Search IPO candidates")} placeholder={t("搜索候选企业…", "Search candidates…")} />
+            </div>
+            <div className="csm-management-filters">
+                <button type="button" aria-pressed={sort === null} disabled={Boolean(pending)} onClick={() => setSort(null)}
+                    title={t("优先显示当前可上市的企业，再按在岗人数排序。", "Shows candidates ready to list first, then ranks by staffing.")}>{t("推荐排序", "Recommended")}</button>
+                <button type="button" aria-pressed={readyOnly} disabled={Boolean(pending)} onClick={() => setReadyOnly(value => !value)}>
+                    {manual ? t("仅可审批", "Ready for approval") : t("仅可挂牌", "Ready to list")}
+                </button>
+            </div>
+            <div className="csm-row csm-labels csm-management-list-row">
+                <span className="csm-brand">{t("品牌", "Brand")}</span>
+                <SortHeader className="csm-ipo-arrival" label={t("进入候选", "Queue date")}
+                    direction={sort?.field === "arrival" ? sort.direction : undefined} onClick={() => changeSort("arrival")} />
+                <SortHeader className="csm-ipo-price-column" label={t("建议价", "Suggested")}
+                    direction={sort?.field === "price" ? sort.direction : undefined} onClick={() => changeSort("price")} />
             </div>
             <div className="csm-list-scroll">
-                {queue.rows.map(row => <button className="csm-row csm-stock csm-ipo-row" type="button" key={row.id}
+                {rows.map(row => <button className="csm-row csm-stock csm-management-list-row" type="button" key={row.id}
                     aria-pressed={row.id === candidate?.id} disabled={Boolean(pending)} onClick={() => { setSelectedId(row.id); setDraft(null); setFeedback(""); }}>
-                    <span className="csm-brand"><i className="csm-dot" style={{ backgroundColor: sectors[row.sector]?.color }} /><span className="csm-brand-title" title={aliases.get(row.id)?.trim() || row.name}>{aliases.get(row.id)?.trim() || row.name}</span></span>
-                    <span>{row.suggested ? formatPrice(row.suggested) : "—"}</span>
+                    <span className="csm-brand">
+                        <i className="csm-dot" style={{ backgroundColor: sectors[row.sector]?.color }} />
+                        <span className="csm-ipo-candidate-name">
+                            <span className="csm-brand-title" title={candidateName(row)}>{candidateName(row)}</span>
+                            <small data-ready={ready(row)}>{candidateStatus(row)}</small>
+                        </span>
+                    </span>
+                    <span className="csm-ipo-arrival">{row.candidateMonth ? labelMonth(t, row.candidateMonth) : "—"}</span>
+                    <span className="csm-ipo-price-column">{row.suggested ? formatPrice(row.suggested) : "—"}</span>
                 </button>)}
-                {!queue.rows.length && <div className="csm-ipo-empty">{queue.sampled
+                {!rows.length && <div className="csm-ipo-empty">{queue.rows.length
+                    ? t("当前筛选下没有候选企业。", "No candidates match the current filters.") : queue.sampled
                     ? t("暂无达到上市门槛的本地品牌。", "No local brands meet the IPO criteria.")
                     : t("等待第一轮经营采样。", "Waiting for the first business sample.")}</div>}
             </div>
@@ -142,6 +192,12 @@ export function IpoPanel({ manual, sectors, formatPrice, getProductName, aliasLi
                 </label>}
                 {focusError === candidate.id && <div className="csm-status">{t("暂无可定位的营业点。", "No locations available to focus.")}</div>}
                 <div className="csm-treasury-note">{[sectors[candidate.sector]?.name, candidate.product && getProductName(candidate.product)].filter(Boolean).join(" · ")}</div>
+                <div className="csm-ipo-candidate-context">
+                    <strong data-ready={ready(candidate)}>{candidateStatus(candidate)}</strong>
+                    {candidate.candidateMonth > 0 && <small title={t("记录本次进城后首次达到上市门槛的采样时间。", "The first eligible sample since loading this city.")}>
+                        {t("本次进城进入候选 · {0}", "Entered queue this session · {0}", labelMonth(t, candidate.candidateMonth))}
+                    </small>}
+                </div>
                 <div className="csm-treasury-balances">
                     <div className="csm-treasury-metric"><span>{t("营业点", "Locations")}</span><strong>{candidate.locations}</strong></div>
                     <div className="csm-treasury-metric"><span>{t("在岗／岗位", "Staff / jobs")}</span><strong>{`${candidate.workers.toLocaleString()} / ${candidate.capacity.toLocaleString()}`}</strong></div>
