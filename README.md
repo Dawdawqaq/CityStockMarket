@@ -1,6 +1,6 @@
 # 城市股市 · CityStockMarket
 
-**《都市：天际线 II》经济模组** · v1.1.0
+**《都市：天际线 II》经济模组** · v1.2.0
 
 把本地品牌的经营变化带进交易所。划区扩建、调整税率或改善用工条件后，可以查看企业经营数据和参考估值的变化，也可以用投资账户交易股票。
 
@@ -12,6 +12,13 @@
 - **国库划转与定向投资**：普通资金新档的投资账户从 ₡0 起步，可从市财政划入资金。可划回的现金可转回国库。无限资金档使用设置中的初始投资池。定向投资可向符合条件的亏损营业点拨款，并查看到账回执和后续经营观察。
 - **城市财经**：看板滚动播报业绩、行情和政策快讯。微谈同步是可选功能，同一播放集需启用 [Custom Chirps](https://mods.paradoxplaza.com/mods/121812/Windows)。
 - **可调设置**：在游戏的「选项 → 城市股市」调整上市容量和准入规则、交易所与综指名称、涨跌配色、新闻和定向投资额度。
+
+## v1.2.0 更新日志
+
+- 统一稳定版交易所的视觉样式。行情、全部细分、综指、持仓、资金划转和企业管理共用深色输入框、按钮、表格和状态标签。
+- 修复 Gameface 中按钮中文显示为方框、区块内边距失效，以及细分表表头与数据错位的问题。
+- 新增细分行业总览、搜索和关注。可查看领涨板块、经营风险和用工规模。
+- 企业管理整合 IPO、定向投资和主动退市。空仓公司可退市，之后可手动恢复上市资格。
 
 ## v1.1.0 更新日志
 
@@ -64,6 +71,13 @@ dotnet build .\CityStockMarket.csproj -c Release "-p:LocalModsPath=$($PWD.Path)\
 - Trade shares, follow the city index, and use municipal funds to support eligible businesses.
 - You can add the mod to an existing city. Before uninstalling, sell any tradable holdings and return eligible cash to the treasury in finite-money saves.
 - The in-game exchange and settings support English and Simplified Chinese.
+
+### v1.2.0 changelog
+
+- Unified the styling across Market, All Industries, Index, Portfolio, Transfers and Company Management.
+- Fixed missing Chinese glyphs on controls, missing spacing and misaligned industry columns in Gameface.
+- Added the industry overview, search and watchlist, with quick access to movers, risks and largest employers.
+- Company Management brings together IPO approvals, business funding and voluntary delisting. Unheld stocks can be delisted and made eligible for listing again.
 
 ### v1.1.0 changelog
 
