@@ -57,7 +57,7 @@ const movementClass = (value?: number) => !value ? "" : value > 0 ? "csm-up" : "
 
 export function TimeRangeSwitch({ history, change }: { history: boolean; change: (history: boolean) => void }) {
     const t = useMarketText();
-    return <div className="csm-time-range" role="group" aria-label={t("走势时间范围", "Chart time range")}>
+    return <div className="csm-time-range csm-segmented" role="group" aria-label={t("走势时间范围", "Chart time range")}>
         <button className="csm-button csm-segment" type="button" aria-pressed={!history} onClick={() => change(false)}>{t("近期", "Recent")}</button>
         <button className="csm-button csm-segment" type="button" aria-pressed={history} onClick={() => change(true)}>{t("历史", "History")}</button>
     </div>;
@@ -69,6 +69,7 @@ type MarketOverviewProps = {
     formatCompactCash: (amount: number) => string;
     openListing: (id: string) => void;
     openIndustry: (sector: number, product?: string) => void;
+    openIndustries?: () => void;
     getProductName: (product: string) => string;
 };
 
@@ -104,7 +105,7 @@ export function MarketIndexPanel({ title, summary, ...overviewProps }: MarketOve
                 </div>
             </div>
         </div>
-        {ready && !data.valid && <p className="csm-index-status csm-badge" data-tone="warning" role="status">
+        {ready && !data.valid && <p className="csm-index-status csm-feedback-warn" role="status">
             {data.baseline ? t("当前样本不足，显示上次有效点位。", "Insufficient current data. Showing the last valid score.") : progress
                 ? t("建基进度 · 在岗 {0}/{1} · 营业点 {2}/{3} · 有效利润点 {4}/{5}", "Index setup · Staff {0}/{1} · Locations {2}/{3} · Profit samples {4}/{5}", progress.workers, progress.minWorkers, progress.locations, progress.minLocations, progress.reporting, progress.minReporting)
                 : t("等待首个有效经营样本。", "Waiting for the first valid business sample.")}
@@ -117,7 +118,7 @@ export function MarketIndexPanel({ title, summary, ...overviewProps }: MarketOve
     </section>;
 }
 
-function MarketOverview({ data, sectors, formatCash, formatCompactCash, openListing, openIndustry, getProductName }: MarketOverviewProps & { data: MarketSummary }) {
+function MarketOverview({ data, sectors, formatCash, formatCompactCash, openListing, openIndustry, openIndustries, getProductName }: MarketOverviewProps & { data: MarketSummary }) {
     const t = useMarketText();
     const metrics = [
         [t("监测品牌", "Tracked brands"), gameNumber(data.brands)], [t("营业点", "Locations"), gameNumber(data.locations)], [t("在岗", "Staff"), gameNumber(data.workers)],
@@ -146,7 +147,12 @@ function MarketOverview({ data, sectors, formatCash, formatCompactCash, openList
         </div>}
         <div className="csm-market-summary-grid">
             <div className="csm-market-sectors csm-surface">
-                <h3>{t("板块景气", "Sector performance")}</h3>
+                <div className="csm-section-head">
+                    <h3>{t("板块景气", "Sector performance")}</h3>
+                    {openIndustries && <button className="csm-subsector-entry csm-button csm-ghost" type="button" onClick={openIndustries}>
+                        {t("细分板块", "Industries")}<i aria-hidden="true" />
+                    </button>}
+                </div>
                 <div role="table" aria-label={t("板块景气统计", "Sector performance table")}>
                     <div role="row" className="csm-market-sector-row csm-market-sector-heading csm-table-head">
                         <span role="columnheader">{t("板块", "Sector")}</span><span role="columnheader">{t("在岗占比", "Share of staff")}</span><span role="columnheader">{t("上市", "Listed")}</span>
@@ -169,7 +175,7 @@ function MarketOverview({ data, sectors, formatCash, formatCompactCash, openList
                 <h3>{t("在岗规模前三", "Top 3 by staff")}</h3>
                 {data.leaders.length ? data.leaders.map(item => <button className="csm-table-row" type="button" key={item.id} onClick={() => openListing(item.id)}>
                     <span title={item.name}>{item.name}</span><strong>{t("{0} 人", "{0} staff", gameNumber(item.workers))}</strong></button>) : <small>{t("等待首批品牌上市", "Waiting for initial listings")}</small>}
-                <h3>{t("亏损预警", "Loss alerts")}</h3>
+                <h3 className="csm-market-focus-divider">{t("亏损预警", "Loss alerts")}</h3>
                 {data.warnings.length ? data.warnings.map(item => <button className="csm-table-row" type="button" key={item.id} onClick={() => openListing(item.id)}>
                     <span title={item.name}>{item.name}</span><strong className="csm-badge csm-number" data-tone="loss" title={formatCash(item.profit)}>{formatCompactCash(item.profit)}</strong></button>) : <small>{t("当前暂无亏损预警", "No current loss alerts")}</small>}
             </div>

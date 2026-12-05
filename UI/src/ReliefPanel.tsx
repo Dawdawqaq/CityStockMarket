@@ -50,7 +50,7 @@ export function ReliefPanel({ listingId, format }: { listingId: string; format: 
 
     const currentOffer = offer.id === listingId ? offer : undefined;
     return <div className="csm-relief-panel" data-expanded={open}>
-        <button className="csm-relief-toggle csm-button csm-segment" type="button" aria-expanded={open} onClick={() => setOpen(value => !value)}>{t("定向投资", "Business funding")}<i aria-hidden="true" />
+        <button className="csm-relief-toggle csm-button csm-ghost" type="button" aria-expanded={open} onClick={() => setOpen(value => !value)}>{t("定向投资", "Business funding")}<i aria-hidden="true" />
             {!open && currentOffer?.receipt && <small>{t("最近到账 {0}", "Last credited {0}", format(currentOffer.receipt.amount))}</small>}
         </button>
         {open && currentOffer?.receipt && <PaymentReceipt receipt={currentOffer.receipt} expanded={open} format={format} />}
@@ -112,17 +112,17 @@ function ReliefTicket({ listingId, offer, format }: { listingId: string; offer?:
             <small>{t("当次额度 {0} · {1}{2}", "Payment limit {0} · {1}{2}", format(offer.branchLimit), jobFormula, offer.effectiveJobs * offer.perSeat > offer.globalCap ? t("（受全局上限限制）", " (limited by global cap)") : "")}</small>
             <label>{t("拟拨付金额（整元）", "Payment amount (whole currency)")}<input className="csm-input" type="text" inputMode="numeric" maxLength={Math.max(6, String(offer.globalCap).length)} value={amount} disabled={pending !== 0}
                 onChange={event => { setAmount(event.target.value); setMessage(""); }} /></label>
-            {amountProblem && <small className="csm-relief-feedback" role="status">{amountProblem}</small>}
+            {amountProblem && <small className="csm-relief-feedback csm-feedback-warn" role="status">{amountProblem}</small>}
             <div className="csm-relief-sources">
                 <div><button className="csm-button csm-button--primary" data-action="fund" type="button" disabled={!canPay(offer.treasury)} onClick={() => pay(true)}>{t("从市财政拨付", "Pay from treasury")}</button>
                     <small>{t("最多 {0}", "Up to {0}", format(offer.treasury))}</small>
-                    {!amountProblem && valid && value > offer.treasuryBalance && <small className="csm-relief-feedback">{t("市财政余额不足。", "Insufficient treasury funds.")}</small>}</div>
+                    {!amountProblem && valid && value > offer.treasuryBalance && <small className="csm-relief-feedback csm-feedback-warn">{t("市财政余额不足。", "Insufficient treasury funds.")}</small>}</div>
                 <div><button className="csm-button csm-button--primary" data-action="fund" type="button" disabled={!canPay(offer.investment)} onClick={() => pay(false)}>{t("从投资账户拨付", "Pay from investment account")}</button>
                     <small>{t("最多 {0}", "Up to {0}", format(offer.investment))}</small>
-                    {!amountProblem && valid && value > offer.investmentBalance && <small className="csm-relief-feedback">{t("投资账户可划回余额不足。", "Insufficient returnable investment cash.")}</small>}</div>
+                    {!amountProblem && valid && value > offer.investmentBalance && <small className="csm-relief-feedback csm-feedback-warn">{t("投资账户可划回余额不足。", "Insufficient returnable investment cash.")}</small>}</div>
             </div>
         </>}
-        <div className="csm-relief-status" role="status">
+        <div className={`csm-relief-status${pending ? " csm-feedback-ok" : (message || offer?.reason) ? " csm-feedback-warn" : ""}`} role="status">
             {pending ? t("正在确认拨款…", "Confirming payment…") : message || (offer ? offer.reason : t("正在核对营业点…", "Checking locations…"))}
         </div>
     </section>;

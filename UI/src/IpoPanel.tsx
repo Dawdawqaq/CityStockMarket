@@ -140,9 +140,9 @@ export function IpoPanel({ manual, sectors, formatPrice, getProductName, aliasLi
                     aria-label={t("搜索候选企业", "Search IPO candidates")} placeholder={t("搜索候选企业…", "Search candidates…")} />
             </div>
             <div className="csm-management-filters">
-                <button className="csm-button csm-segment" type="button" aria-pressed={sort === null} disabled={Boolean(pending)} onClick={() => setSort(null)}
+                <button className="csm-button csm-chip" type="button" aria-pressed={sort === null} disabled={Boolean(pending)} onClick={() => setSort(null)}
                     title={t("优先显示当前可上市的企业，再按在岗人数排序。", "Shows candidates ready to list first, then ranks by staffing.")}>{t("推荐排序", "Recommended")}</button>
-                <button className="csm-button csm-segment" type="button" aria-pressed={readyOnly} disabled={Boolean(pending)} onClick={() => setReadyOnly(value => !value)}>
+                <button className="csm-button csm-chip" type="button" aria-pressed={readyOnly} disabled={Boolean(pending)} onClick={() => setReadyOnly(value => !value)}>
                     {manual ? t("仅可审批", "Ready for approval") : t("仅可挂牌", "Ready to list")}
                 </button>
             </div>
@@ -177,8 +177,8 @@ export function IpoPanel({ manual, sectors, formatPrice, getProductName, aliasLi
                 <div className="csm-ipo-heading">
                     <h2 title={alias.trim() || candidate.name}>{alias.trim() || candidate.name}</h2>
                     <div className="csm-company-actions">
-                        <button className="csm-button" type="button" disabled={!manual || Boolean(pending)} onClick={() => setEditingName(current => !current)}>{t("修改名称", "Change name")}</button>
-                        <button className="csm-button" type="button" disabled={Boolean(locatingId)} onClick={() => locate(candidate.id, alias.trim() || candidate.name)}>{t("地图定位", "Locate on map")}</button>
+                        <button className="csm-button csm-ghost" type="button" disabled={!manual || Boolean(pending)} onClick={() => setEditingName(current => !current)}>{t("修改名称", "Change name")}</button>
+                        <button className="csm-button csm-ghost" type="button" disabled={Boolean(locatingId)} onClick={() => locate(candidate.id, alias.trim() || candidate.name)}>{t("地图定位", "Locate on map")}</button>
                     </div>
                 </div>
                 {alias.trim() && <div className="csm-treasury-note">{candidate.name}</div>}
@@ -190,7 +190,7 @@ export function IpoPanel({ manual, sectors, formatPrice, getProductName, aliasLi
                         }} />
                     <small>{t("批准时保存为股市名称，留空使用游戏名称。", "Saved as the market name on approval. Leave blank to use the game name.")}</small>
                 </label>}
-                {focusError === candidate.id && <div className="csm-status">{t("暂无可定位的营业点。", "No locations available to focus.")}</div>}
+                {focusError === candidate.id && <div className="csm-status csm-feedback-warn">{t("暂无可定位的营业点。", "No locations available to focus.")}</div>}
                 <div className="csm-treasury-note">{[sectors[candidate.sector]?.name, candidate.product && getProductName(candidate.product)].filter(Boolean).join(" · ")}</div>
                 <div className="csm-ipo-candidate-context">
                     <strong className="csm-badge" data-ready={ready(candidate)}>{candidateStatus(candidate)}</strong>
@@ -204,7 +204,7 @@ export function IpoPanel({ manual, sectors, formatPrice, getProductName, aliasLi
                     <div className="csm-treasury-metric"><span>{t("利润率", "Profit margin")}</span><strong>{candidate.margin == null ? "—" : `${(candidate.margin * 100).toFixed(1)}%`}</strong></div>
                     <div className="csm-treasury-metric"><span>{t("建议发行价", "Suggested issue price")}</span><strong>{suggested ? formatPrice(suggested) : "—"}</strong></div>
                 </div>
-                {manual && <div className="csm-ipo-order">
+                {manual && <div className="csm-ipo-order csm-surface">
                     <div className="csm-ipo-price">
                         <label className="csm-treasury-field">{t("发行价", "Issue price")}
                             <input className="csm-input" value={input} type="text" inputMode="decimal" maxLength={7} disabled={Boolean(pending) || !suggested}
@@ -215,15 +215,15 @@ export function IpoPanel({ manual, sectors, formatPrice, getProductName, aliasLi
                         </Tooltip>}
                     </div>
                     <div className="csm-treasury-actions">
-                        <div><button className="csm-button" type="button" disabled={Boolean(pending) || !suggested || !draft} onClick={() => setDraft(null)}>{t("采用建议价", "Use suggested price")}</button></div>
+                        <div><button className="csm-button csm-ghost csm-ghost-outlined" type="button" disabled={Boolean(pending) || !suggested || !draft} onClick={() => setDraft(null)}>{t("采用建议价", "Use suggested price")}</button></div>
                         <div><button className="csm-submit csm-button csm-button--primary" data-action="approve" type="button" disabled={!queue.manual || Boolean(pending) || Boolean(block)} onClick={approve}>
                             {pending ? t("等待回执", "Waiting for receipt") : t("批准上市", "Approve listing")}
                         </button></div>
                     </div>
                 </div>}
-                {(!manual || block) && <div className="csm-status">{block || t("下一轮采样按现行门槛与配额自动挂牌。", "Eligible brands are admitted automatically after the next sample, subject to seat quotas.")}</div>}
+                {(!manual || block) && <div className={`csm-status${block ? " csm-feedback-warn" : ""}`}>{block || t("下一轮采样按现行门槛与配额自动挂牌。", "Eligible brands are admitted automatically after the next sample, subject to seat quotas.")}</div>}
             </>}
-            {feedback && <div className="csm-status" role="status">{feedback}</div>}
+            {feedback && <div className="csm-status csm-feedback-ok" role="status">{feedback}</div>}
         </section>
     </div>;
 }
