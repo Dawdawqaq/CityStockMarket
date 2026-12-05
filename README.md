@@ -1,6 +1,6 @@
 # 城市股市 · CityStockMarket
 
-**《都市：天际线 II》经济模组** · v1.3.0
+**《都市：天际线 II》经济模组** · v1.2.1
 
 把本地品牌的经营变化带进交易所。划区扩建、调整税率或改善用工条件后，可以查看企业经营数据和参考估值的变化，也可以用投资账户交易股票。
 
@@ -13,11 +13,10 @@
 - **城市财经**：看板滚动播报业绩、行情和政策快讯。微谈同步是可选功能，同一播放集需启用 [Custom Chirps](https://mods.paradoxplaza.com/mods/121812/Windows)。
 - **可调设置**：在游戏的「选项 → 城市股市」调整上市容量和准入规则、交易所与综指名称、涨跌配色、新闻和定向投资额度。
 
-## v1.3.0 更新日志
+## v1.2.1 更新日志
 
-- 统一 CS2 原版扩展风格 6 级 UI/UX 规范（下划线页签、凹槽分段切换、胶囊筛选、透明工具按钮、统一青色主按钮与高对比禁用轮廓/语义反馈）。
-- 将「细分板块」归入「综指」二级切换（大盘综指 | 细分板块），消除行情侧栏重复入口并将板块内筛选统一为「全部品类」。
-- 重构细分板块表格与速览卡排版，优化资金划转双卡布局、企业管理卡片与全页面信息密度。
+- 优化了界面
+- 适配 1.7.0f1
 
 ## v1.2.0 更新日志
 
@@ -78,11 +77,10 @@ dotnet build .\CityStockMarket.csproj -c Release "-p:LocalModsPath=$($PWD.Path)\
 - You can add the mod to an existing city. Before uninstalling, sell any tradable holdings and return eligible cash to the treasury in finite-money saves.
 - The in-game exchange and settings support English and Simplified Chinese.
 
-### v1.3.0 changelog
+### v1.2.1 changelog
 
-- Unified the UI/UX under a 6-tier CS2 native extension system (underline tabs, recessed segmented toggles, pill chips, ghost tool buttons, unified cyan CTAs, and crisp disabled/feedback styling).
-- Moved Industries into the Index tab as an L2 segmented view (Market overview | Industries), removing duplicate "All industries" entry points and renaming sector filtering to "All categories".
-- Redesigned the Industries table and highlight cards, refined Transfers dual-card symmetry, Company Management cards, and overall layout density.
+- Refined the UI
+- Updated for game version 1.7.0f1
 
 ### v1.2.0 changelog
 
