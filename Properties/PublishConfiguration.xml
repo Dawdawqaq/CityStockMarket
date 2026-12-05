@@ -9,15 +9,13 @@
 City Stock Market can be added to an existing save. Balances, holdings and market history are stored with the city. Keep a copy of your save before upgrading.
 
 Trade stocks driven by local businesses, track the city index and move eligible cash between your treasury and investment account. Watch industries and manage IPOs, business funding and voluntary delisting. The exchange supports English and Simplified Chinese. Chirper sync uses the optional Custom Chirps mod.]]></LongDescription>
-    <ModVersion Value="1.2.0" />
+    <ModVersion Value="1.3.0" />
     <GameVersion Value="1.6.4f1" />
-    <ChangeLog><![CDATA[- 统一稳定版交易所的视觉样式。行情、全部细分、综指、持仓、资金划转和企业管理共用深色输入框、按钮、表格和状态标签。
-- 修复 Gameface 中按钮中文显示为方框、区块内边距失效，以及细分表表头与数据错位的问题。
-- 新增细分行业总览、搜索和关注。可查看领涨板块、经营风险和用工规模。
-- 企业管理整合 IPO、定向投资和主动退市。空仓公司可退市，之后可手动恢复上市资格。
+    <ChangeLog><![CDATA[- 统一 CS2 原版扩展风格 6 级 UI/UX 规范（下划线页签、凹槽分段切换、胶囊筛选、透明工具按钮、统一青色主按钮与高对比禁用轮廓/语义反馈）。
+- 将「细分板块」归入「综指」二级切换（大盘综指 | 细分板块），消除行情侧栏重复入口并将板块内筛选统一为「全部品类」。
+- 重构细分板块表格与速览卡排版，优化资金划转双卡布局、企业管理卡片与全页面信息密度。
 
-- Unified the styling across Market, All Industries, Index, Portfolio, Transfers and Company Management.
-- Fixed missing Chinese glyphs on controls, missing spacing and misaligned industry columns in Gameface.
-- Added the industry overview, search and watchlist, with quick access to movers, risks and largest employers.
-- Company Management brings together IPO approvals, business funding and voluntary delisting. Unheld stocks can be delisted and made eligible for listing again.]]></ChangeLog>
+- Unified the UI/UX under a 6-tier CS2 native extension system (underline tabs, recessed segmented toggles, pill chips, ghost tool buttons, unified cyan CTAs, and crisp disabled/feedback styling).
+- Moved Industries into the Index tab as an L2 segmented view (Market overview | Industries), removing duplicate "All industries" entry points and renaming sector filtering to "All categories".
+- Redesigned the Industries table and highlight cards, refined Transfers dual-card symmetry, Company Management cards, and overall layout density.]]></ChangeLog>
 </Publish>

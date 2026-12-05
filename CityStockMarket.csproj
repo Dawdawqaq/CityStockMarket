@@ -2,7 +2,7 @@
 
 	<PropertyGroup>
 		<Configurations>Debug;Release</Configurations>
-		<Version>1.2.0</Version>
+		<Version>1.3.0</Version>
 
 		<!-- Paradox Mods 发布配置路径。 -->
 		<PublishConfigurationPath>Properties\PublishConfiguration.xml</PublishConfigurationPath>
