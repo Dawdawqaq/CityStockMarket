@@ -10,7 +10,7 @@ City Stock Market can be added to an existing save. Balances, holdings and marke
 
 Trade stocks driven by local businesses, track the city index and move eligible cash between your treasury and investment account. Watch industries and manage IPOs, business funding and voluntary delisting. The exchange supports English and Simplified Chinese. Chirper sync uses the optional Custom Chirps mod.]]></LongDescription>
     <ModVersion Value="1.3.0" />
-    <GameVersion Value="1.6.4f1" />
+    <GameVersion Value="1.7.0f1" />
     <ChangeLog><![CDATA[- 统一 CS2 原版扩展风格 6 级 UI/UX 规范（下划线页签、凹槽分段切换、胶囊筛选、透明工具按钮、统一青色主按钮与高对比禁用轮廓/语义反馈）。
 - 将「细分板块」归入「综指」二级切换（大盘综指 | 细分板块），消除行情侧栏重复入口并将板块内筛选统一为「全部品类」。
 - 重构细分板块表格与速览卡排版，优化资金划转双卡布局、企业管理卡片与全页面信息密度。

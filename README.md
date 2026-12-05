@@ -36,7 +36,7 @@
 
 ## 安装与使用
 
-开发和测试使用 Windows 版《都市：天际线 II》1.6.4f1。玩家版可通过 [Paradox Mods](https://mods.paradoxplaza.com/mods/168862/Windows) 订阅。
+开发和测试使用 Windows 版《都市：天际线 II》1.7.0f1。玩家版可通过 [Paradox Mods](https://mods.paradoxplaza.com/mods/168862/Windows) 订阅。
 
 1. 在 Paradox Mods 订阅「City Stock Market (城市股市)」，并在当前播放集中启用。也可以按下文从源码构建。
 2. 进入城市后，点击左上角的 K 线图标打开交易所。首次采样尚未取得有效经营数据时，相关股票会处于预热状态。
