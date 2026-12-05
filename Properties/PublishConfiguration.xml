@@ -12,7 +12,7 @@ Trade stocks driven by local businesses, track the city index and move eligible 
     <Thumbnail Value="Properties/Thumbnail.png" />
     <Tag Value="Code Mod" />
     <ModVersion Value="1.2.1" />
-    <GameVersion Value="1.7.0f1" />
+    <GameVersion Value="1.7.*" />
     <ChangeLog><![CDATA[- 优化了界面
 - 适配 1.7.0f1
 
