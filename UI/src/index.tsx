@@ -1,3 +1,4 @@
+import { positionOpeningDebit, RegulatoryInquiryBanner, ResidentFundPanel, RiskOrderSection, type FinanceState, type RegulatoryState, type RiskPosition } from "./ChaosPanel";
 import { marketText, MarketLanguage, MarketText, useMarketText } from "./i18n";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -8,7 +9,7 @@ import { LocalizedNumber, Unit, useLocalization } from "cs2/l10n";
 import type { ModRegistrar } from "cs2/modding";
 import { FloatingButton, Tooltip } from "cs2/ui";
 import { BusinessChart } from "./BusinessChart";
-import { MarketIndexPanel, MonthlyStockChart, TimeRangeSwitch, labelMonth, type MarketSummary } from "./GrowthChart";
+import { MarketIndexPanel, MonthlyStockChart, TimeRangeSwitch, labelMonth, sentimentBandMeta, sentimentDriverText, stageLabel, type MarketSummary, type SentimentState } from "./GrowthChart";
 import { CompanyManagement } from "./CompanyManagement";
 import { SortHeader } from "./SortHeader";
 import { IndustryDirectory, industryKey } from "./IndustryDirectory";
@@ -64,6 +65,13 @@ interface Listing {
     exemptFromSlots?: boolean;
     shares: number;
     cost: number;
+    shockKind?: number;
+    shockPct?: number;
+    earningsSurprise?: number;
+    shortCrowding?: number;
+    squeezing?: boolean;
+    orderPressure?: number;
+    samplesUntilEarnings?: number;
 }
 
 interface Industry {
@@ -109,6 +117,7 @@ interface Overview {
 }
 
 interface Snapshot {
+    finance?: FinanceState;
     cash: number;
     cashLimit: number;
     commissionBasisPoints: number;
@@ -121,7 +130,10 @@ interface Snapshot {
     listings: Listing[];
     treasury?: TreasuryState;
     dividendsEnabled?: boolean;
+    regulationEnabled?: boolean;
     dividend?: DividendResult;
+    sentiment?: SentimentState;
+    regulatory?: RegulatoryState;
 }
 
 interface DividendResult { month: number; stocks: number; eligible: number; amount: number; cashLimited: boolean }
@@ -159,6 +171,7 @@ const marketSectors = (t: MarketText) => [
     { name: t("仓储", "Warehousing"), color: "#a9bdcb", canList: false }
 ];
 const marketGroup = "cityStockMarket";
+const chaosAvailableBinding = bindValue(marketGroup, "chaosAvailable", false);
 const watchedIndustriesBinding = bindValue<string>(marketGroup, "watchedIndustries", "");
 const cityScreen = 0;
 const activeScreen = bindValue("game", "activeScreen", cityScreen);
@@ -293,6 +306,7 @@ function CompanyStockButton({ label }: { label: string }) {
 function MarketEntry() {
     const t = marketText(useJsonValue(presentationBinding).locale);
     const screen = useValue(activeScreen);
+    const chaosAvailable = useValue(chaosAvailableBinding);
     const [open, setOpen] = useState(false);
     const openCompanyStock = useValue(openCompanyStockBinding);
     const lastCompanyRequest = useRef(openCompanyStock);
@@ -309,19 +323,19 @@ function MarketEntry() {
     const closeActions = useMemo(() => ({ Back: close, "Pause Menu": close }), [close]);
 
     useEffect(() => {
-        if (screen !== cityScreen)
+        if (!chaosAvailable || screen !== cityScreen)
             close();
-    }, [screen, close]);
+    }, [screen, chaosAvailable, close]);
 
-    if (screen !== cityScreen)
+    if (!chaosAvailable || screen !== cityScreen)
         return null;
 
     // 以游戏页面为定位基准，面板不受工具栏插槽尺寸影响。
     return (
         <>
             <CompanyStockButton label={t("查看该品牌股票", "View this brand's stock")} />
-            <Tooltip tooltip={t("股市", "Stock Market")}>
-                <FloatingButton src={candlesIcon} selected={open} aria-label={t("股市", "Stock Market")} aria-expanded={open}
+            <Tooltip tooltip={t("城市股市", "City Stock Market")}>
+                <FloatingButton src={candlesIcon} selected={open} aria-label={t("城市股市", "City Stock Market")} aria-expanded={open}
                     onSelect={() => setOpen(current => !current)} />
             </Tooltip>
             {open && <InputActionConsumer actions={closeActions} ignoreFocusState>
@@ -347,9 +361,13 @@ function MarketWindow({ close, companyRequest }: { close: () => void; companyReq
     const indexTitle = `${cityName || t("城市", "City")} ${presentation.index || t("综指", "Index")}`;
     const branchFocus = useJsonValue(branchFocusBinding);
     const { cash, listings } = snapshot;
+    const finance = snapshot.finance;
+    const chaosEnabled = Boolean(finance?.ready && finance.finite);
+    const riskPositions = chaosEnabled ? finance?.positions ?? [] : [];
+    const riskByTicker = useMemo(() => new Map(riskPositions.map(item => [item.ticker, item])), [riskPositions]);
     const { industries, sampled, localBrands, listingLimit, ipoThreshold, selectionMode, quotas } = overview;
     const businessMix = useMemo(() => getBusinessMix(overview.businesses), [overview.businesses]);
-    const [manualView, setView] = useState<"market" | "portfolio" | "treasury" | "index" | "ipo" | null>(null);
+    const [manualView, setView] = useState<"market" | "portfolio" | "treasury" | "index" | "ipo" | "chaos" | null>(null);
     const view = manualView ?? (presentation.view === 1 ? "index" : presentation.view === 2 ? "portfolio" : "market");
     const [indexSubView, setIndexSubView] = useState<"overview" | "industries">("overview");
     const [directoryWatchedOnly, setDirectoryWatchedOnly] = useState(false);
@@ -358,10 +376,17 @@ function MarketWindow({ close, companyRequest }: { close: () => void; companyReq
     const watched = useMemo(() => new Set((watchedText ?? "").split(",").filter(Boolean)), [watchedText]);
     const watchedRows = useMemo(() => industries.filter(item => watched.has(industryKey(item.sector, item.product))), [industries, watched]);
     const [managedListingId, setManagedListingId] = useState("");
+    const [managementInitialView, setManagementInitialView] = useState<"listed" | "ipo" | undefined>(undefined);
     const [managementRequest, setManagementRequest] = useState(0);
     const [sector, setSector] = useState(-1);
     const [product, setProduct] = useState<string | null>(null);
     const [selection, setSelection] = useState("");
+    const [portfolioFilter, setPortfolioFilter] = useState<"all" | "spot" | "risk">("all");
+    const [portfolioKey, setPortfolioKey] = useState("");
+    const [tradeModeSignal, setTradeModeSignal] = useState<{ mode: "spot" | "margin" | "short"; seq: number }>({ mode: "spot", seq: 0 });
+    function requestTradeMode(mode: "spot" | "margin" | "short") {
+        setTradeModeSignal(current => ({ mode, seq: current.seq + 1 }));
+    }
     function openIndustryDirectory(watchedOnly = false) {
         setDirectoryWatchedOnly(watchedOnly);
         setDirectoryRequest(value => value + 1);
@@ -396,14 +421,29 @@ function MarketWindow({ close, companyRequest }: { close: () => void; companyReq
     const selectedIndustry = industries.find(item => item.sector === sector && item.product === (activeProduct ?? "*"));
     const fishingStatus = sector === 4 && selectedIndustry?.localBrands === 0 && overview.fishingAvailable !== true
         ? overview.fishingAvailable === false ? t("当前渔业内容未启用。", "Fishing content is disabled.") : t("渔业内容状态暂未确认。", "Fishing content availability is unconfirmed.") : "";
-    const filtered = warehouse ? [] : portfolio ? listings.filter(item => item.shares > 0)
+    const spotHoldings = useMemo(() => listings.filter(item => item.shares > 0), [listings]);
+    const allPortfolioRows = useMemo(() => {
+        const rows: { key: string; kind: "spot" | "risk"; listing: Listing; risk?: RiskPosition }[] = [];
+        for (const item of listings) {
+            if (item.shares > 0) rows.push({ key: `${item.id}:spot`, kind: "spot", listing: item });
+            const risk = chaosEnabled ? riskByTicker.get(item.ticker) : undefined;
+            if (risk) rows.push({ key: `${item.id}:risk`, kind: "risk", listing: item, risk });
+        }
+        return rows;
+    }, [listings, chaosEnabled, riskByTicker]);
+    const portfolioRows = useMemo(() => {
+        if (!chaosEnabled || portfolioFilter === "all") return allPortfolioRows;
+        return allPortfolioRows.filter(row => row.kind === portfolioFilter);
+    }, [allPortfolioRows, chaosEnabled, portfolioFilter]);
+    const selectedPortfolioRow = portfolio ? (portfolioRows.find(row => row.key === portfolioKey) ?? portfolioRows[0]) : undefined;
+    const filtered = warehouse ? [] : portfolio ? spotHoldings
         : listings.filter(item => sector === -1 || (item.sector === sector && (activeProduct === null || item.product === activeProduct)));
     const thresholdHint = ipoThreshold === 1 ? t("至少 1 人在岗", "at least one employee") : ipoThreshold === 2 ? t("有在岗人员，且至少 30 人在岗或 3 处营业点", "at least one employee and either 30 employees or three locations") : t("有在岗人员，且至少 10 人在岗或 2 处营业点", "at least one employee and either 10 employees or two locations");
     const selectionHint = selectionMode === 1 ? t("规模优先，按在岗排序，板块不限。", "Rank by employment across all sectors.") : t("细分均衡先补主业细分空缺，再按在岗补齐。{0}。", "Fill gaps by main product first, then rank by employment. {0}.", quotas.map((quota, index) => `${sectors[index].name} ${quota}`).join(" · "));
     const listingHint = t("新增上市目标上限 {0} 只。非仓储品牌须{1}。{2}已有股票保留。", "Target for new listings: {0}. Brands outside warehousing need {1}. {2} Existing listings are retained.", listingLimit, thresholdHint, selectionHint);
     // 从筛选结果确定详情对象，防止行情排名变化时切换交易标的。
-    const selected = filtered.find(item => item.id === selection) ?? filtered[0];
-    const selectedId = treasury || indexView || ipoView ? "" : selected?.id ?? "";
+    const selected = portfolio ? selectedPortfolioRow?.listing : (filtered.find(item => item.id === selection) ?? filtered[0]);
+    const selectedId = treasury || indexView || ipoView || view === "chaos" ? "" : selected?.id ?? "";
     useEffect(() => { trigger(marketGroup, "selectChart", selectedId); }, [selectedId]);
     useEffect(() => {
         if (!pendingFocus || branchFocus.request !== pendingFocus.request) return;
@@ -464,13 +504,37 @@ function MarketWindow({ close, companyRequest }: { close: () => void; companyReq
                 <div className="csm-header-navigation">
                     <div className="csm-header-title">
                         <h1 title={marketTitle}>{marketTitle}</h1>
+                        {snapshot.sentiment && <Tooltip tooltip={t("{0} · 主因：{1} · 情绪估值乘数 ×{2} · 动量 {3}（扩张盈利、减税或向企业注资可提振情绪）",
+                            "{0} · Driver: {1} · Fair-value multiplier ×{2} · Momentum {3} (profitable growth, tax cuts, or funding lift mood)",
+                            stageLabel(t, snapshot.sentiment.stage),
+                            sentimentDriverText(t, snapshot.sentiment.driver),
+                            snapshot.sentiment.fairMultiplier.toFixed(2),
+                            (snapshot.sentiment.momentum > 0 ? "+" : "") + snapshot.sentiment.momentum.toFixed(1))}>
+                            <span className="csm-badge csm-sentiment-badge" data-tone={sentimentBandMeta(t, snapshot.sentiment.band).tone}>
+                                {`${sentimentBandMeta(t, snapshot.sentiment.band).label} ${Math.round(snapshot.sentiment.score)}`}
+                            </span>
+                        </Tooltip>}
+                        {snapshot.regulatory && (snapshot.regulatory.inquiryActive || (snapshot.regulationEnabled && snapshot.regulatory.scrutiny >= 30)) && <Tooltip tooltip={t("调税前后短时间内同向重仓会推高监管关注度（当前 {0}/100）。满 100 将触发问询并暂停新开买仓，直至交罚结案。",
+                            "Heavy sector trades right before or after tax shifts raise regulatory scrutiny (now {0}/100). Reaching 100 triggers an inquiry that pauses new buys until resolved.",
+                            Math.round(snapshot.regulatory.scrutiny))}>
+                            <span className="csm-badge csm-scrutiny-badge" data-tone={snapshot.regulatory.inquiryActive ? "loss" : "warning"}>
+                                {snapshot.regulatory.inquiryActive
+                                    ? t("监管问询中", "Under inquiry")
+                                    : t("监管关注 {0}", "Scrutiny {0}", Math.round(snapshot.regulatory.scrutiny))}
+                            </span>
+                        </Tooltip>}
                     </div>
                     <nav className="csm-tabs" aria-label={t("股市视图", "Market views")}>
                         <button className="csm-button csm-segment" type="button" aria-pressed={view === "market"} onClick={() => setView("market")}>{t("行情", "Market")}</button>
                         <button className="csm-button csm-segment" type="button" aria-pressed={indexView} onClick={() => { setIndexSubView("overview"); setView("index"); }}>{t("综指", "Index")}</button>
-                        <button className="csm-button csm-segment" type="button" aria-pressed={portfolio} onClick={() => setView("portfolio")}>{t("持仓", "Portfolio")}</button>
+                        <button className="csm-button csm-segment" type="button" aria-pressed={portfolio} onClick={() => {
+                            const current = portfolioRows.find(row => row.key === portfolioKey) ?? portfolioRows[0];
+                            if (current) requestTradeMode(current.kind === "risk" && current.risk ? (current.risk.isShort ? "short" : "margin") : "spot");
+                            setView("portfolio");
+                        }}>{t("持仓", "Portfolio")}</button>
                         <button className="csm-button csm-segment" type="button" aria-pressed={treasury} onClick={() => setView("treasury")}>{t("资金划转", "Transfers")}</button>
-                        <button className="csm-button csm-segment" type="button" aria-pressed={ipoView} onClick={() => { setManagedListingId(""); setManagementRequest(value => value + 1); setView("ipo"); }}>{t("企业管理", "Company management")}</button>
+                        <button className="csm-button csm-segment" type="button" aria-pressed={ipoView} onClick={() => { setManagedListingId(""); setManagementInitialView(undefined); setManagementRequest(value => value + 1); setView("ipo"); }}>{t("企业管理", "Company management")}</button>
+                        <button className="csm-button csm-segment" type="button" aria-pressed={view === "chaos"} onClick={() => setView("chaos")}>{t("居民资金池", "Resident fund")}</button>
                     </nav>
                 </div>
                 <div className="csm-header-tools">
@@ -482,11 +546,28 @@ function MarketWindow({ close, companyRequest }: { close: () => void; companyReq
                 {settingsPending ? <div className="csm-settings-pending" role="status">{t("市场规则将在下一轮经营采样后生效。暂停时请恢复模拟。", "Market settings apply after the next business sample. Resume simulation if paused.")}</div>
                     : showNewsTicker && <NewsTicker key={`${presentation.locale}:${snapshot.valuationHint}`} cityName={cityName} openListing={openNewsListing} />}
             </div>
+            {snapshot.regulatory?.inquiryActive && <RegulatoryInquiryBanner regulatory={snapshot.regulatory} formatMoney={money} />}
             <main className="csm-exchange-body">
-                {portfolio && <PortfolioSummary cash={cash} holdings={filtered} />}
-                {ipoView ? <CompanyManagement key={managementRequest} initialListingId={managedListingId} listings={listings} sectors={sectors}
-                    automatic={overview.manualIpo !== true} formatCash={wholeMoney} formatCount={count}
-                    openHolding={id => { setSelection(id); setView("portfolio"); }} openMarket={openNewsListing}
+                {portfolio && <PortfolioSummary cash={cash} holdings={spotHoldings} riskPositions={riskPositions} />}
+                {view === "chaos" ? <ResidentFundPanel state={finance} formatMoney={money} openRiskPortfolio={() => {
+                        setPortfolioFilter("risk");
+                        const firstRisk = allPortfolioRows.find(row => row.kind === "risk");
+                        if (firstRisk?.risk) {
+                            setPortfolioKey(firstRisk.key);
+                            requestTradeMode(firstRisk.risk.isShort ? "short" : "margin");
+                        }
+                        setView("portfolio");
+                    }} />
+                    : ipoView ? <CompanyManagement key={managementRequest} initialListingId={managedListingId} initialView={managementInitialView} listings={listings} sectors={sectors}
+                    automatic={overview.manualIpo !== true} finance={finance} formatCash={wholeMoney} formatCount={count} formatPrice={money}
+                    openHolding={(id, risk) => {
+                        setPortfolioFilter("all");
+                        setPortfolioKey(`${id}:${risk ? "risk" : "spot"}`);
+                        const item = listings.find(entry => entry.id === id);
+                        const holdingRisk = item ? riskByTicker.get(item.ticker) : undefined;
+                        requestTradeMode(risk && holdingRisk ? (holdingRisk.isShort ? "short" : "margin") : "spot");
+                        setView("portfolio");
+                    }} openMarket={openNewsListing}
                     ipo={<IpoPanel manual={overview.manualIpo === true} sectors={sectors} formatPrice={money} getProductName={key => productLabel(t, translate, key)}
                         aliasLimit={snapshot.aliasLimit} locate={(id, name) => locateBranch(id, false, name)} locatingId={pendingFocus?.id} focusError={focusError} />} /> : indexView ? <section className="csm-index-shell">
                         <nav className="csm-management-nav" aria-label={t("综指视图", "Index views")}>
@@ -500,7 +581,7 @@ function MarketWindow({ close, companyRequest }: { close: () => void; companyReq
                             </div>
                         </nav>
                         {indexSubView === "overview" ? (
-                            <MarketIndexPanel title={indexTitle} summary={overview.marketSummary} sectors={sectors}
+                            <MarketIndexPanel title={indexTitle} summary={overview.marketSummary} sentiment={snapshot.sentiment} sectors={sectors}
                                 formatCash={wholeMoney} formatCompactCash={displayWholeMoney} openListing={openNewsListing}
                                 openIndustry={openIndustry} openIndustries={() => openIndustryDirectory(false)}
                                 getProductName={key => productLabel(t, translate, key)} />
@@ -512,8 +593,7 @@ function MarketWindow({ close, companyRequest }: { close: () => void; companyReq
                                     trigger(marketGroup, "setIndustryWatch", nextSector, nextProduct, favorite)} />
                         )}
                     </section> : treasury
-                    ? <TreasuryPanel cash={cash} state={snapshot.treasury} dividend={snapshot.dividend} dividendsEnabled={snapshot.dividendsEnabled !== false} />
-                    : <div className="csm-body">
+                    ? <TreasuryPanel cash={cash} state={snapshot.treasury} dividend={snapshot.dividend} dividendsEnabled={snapshot.dividendsEnabled !== false} /> : <div className="csm-body">
                     <aside className={`csm-list${portfolio ? " csm-holdings" : ""}`} aria-label={portfolio ? t("我的持仓", "My portfolio") : warehouse ? t("仓储筛选", "Warehouse filters") : t("上市公司", "Listed companies")}>
                         {!portfolio && <div className="csm-legend" aria-label={t("行业图例和筛选", "Sector filters and legend")}>
                             <button className="csm-button csm-segment" type="button" aria-pressed={sector === -1} onClick={() => changeSector(-1)}>{t("全部", "All")}</button>
@@ -543,39 +623,88 @@ function MarketWindow({ close, companyRequest }: { close: () => void; companyReq
                         </div>}
                         {sectorIndustries.length > 0 && selectedIndustry && <IndustryFilter key={sector} industries={sectorIndustries}
                             selected={selectedIndustry} value={activeProduct} hint={listingHint} warehouse={warehouse} onChange={setProduct} />}
+                        {portfolio && chaosEnabled && <div className="csm-portfolio-filters">
+                            <div className="csm-segmented" role="group" aria-label={t("持仓筛选", "Position filter")}>
+                                <button className="csm-button csm-segment" type="button" aria-pressed={portfolioFilter === "all"} onClick={() => {
+                                    setPortfolioFilter("all");
+                                    const next = allPortfolioRows[0];
+                                    if (next) {
+                                        setPortfolioKey(next.key);
+                                        requestTradeMode(next.kind === "risk" && next.risk ? (next.risk.isShort ? "short" : "margin") : "spot");
+                                    }
+                                }}>{t("全部 {0}", "All {0}", allPortfolioRows.length)}</button>
+                                <button className="csm-button csm-segment" type="button" aria-pressed={portfolioFilter === "spot"} onClick={() => {
+                                    setPortfolioFilter("spot");
+                                    const next = allPortfolioRows.find(row => row.kind === "spot");
+                                    if (next) { setPortfolioKey(next.key); requestTradeMode("spot"); }
+                                }}>{t("现货 {0}", "Spot {0}", spotHoldings.length)}</button>
+                                <button className="csm-button csm-segment" type="button" aria-pressed={portfolioFilter === "risk"} onClick={() => {
+                                    setPortfolioFilter("risk");
+                                    const next = allPortfolioRows.find(row => row.kind === "risk");
+                                    if (next?.risk) { setPortfolioKey(next.key); requestTradeMode(next.risk.isShort ? "short" : "margin"); }
+                                }}>{t("杠杆/做空 {0}", "Margin/Short {0}", riskPositions.length)}</button>
+                            </div>
+                        </div>}
                         {!warehouse && <div className="csm-row csm-labels csm-table-head">
                             <div className="csm-brand">{t("公司", "Company")}</div>
                             {portfolio ? <>
-                                <div className="csm-holding-metric csm-number">{t("市值 / 成本均价", "Value / Avg. cost")}</div>
+                                <div className="csm-holding-metric csm-number">{t("净值 / 开仓均价", "Equity / Entry")}</div>
                                 <div className="csm-holding-metric csm-number">{t("浮动盈亏", "Unrealized P/L")}</div>
                             </> : marketSortColumns(t).map(({ field, label, className }) =>
                                 <SortHeader key={field} className={className} label={label} resets direction={sort?.field === field ? sort.direction : undefined}
                                     onClick={() => setSort(current => nextMarketSort(current, field))} />)}
                         </div>}
                         <div className="csm-list-scroll">
-                            {filtered.map(item => (
-                                <button key={item.id} className="csm-row csm-stock csm-table-row" type="button" aria-pressed={selected?.id === item.id} onClick={() => setSelection(item.id)}
+                            {portfolio ? portfolioRows.map(row => {
+                                const item = row.listing;
+                                const isRisk = row.kind === "risk" && row.risk;
+                                const risk = row.risk;
+                                return <button key={row.key} className="csm-row csm-stock csm-table-row" type="button"
+                                    aria-pressed={selectedPortfolioRow?.key === row.key}
+                                    onClick={() => {
+                                        setPortfolioKey(row.key);
+                                        requestTradeMode(isRisk && risk ? (risk.isShort ? "short" : "margin") : "spot");
+                                    }}
                                     title={`${item.name} · ${sectors[item.sector].name}${item.active ? "" : ` · ${listingStatusLabel(t, item)}`}`}>
                                     <div className="csm-brand"><i className="csm-dot" style={{ backgroundColor: sectors[item.sector].color }} />
                                         <div className="csm-brand-name">
                                             <div className="csm-brand-heading">
                                                 <div className="csm-brand-title">{item.name}</div>
                                                 {item.ticker > 0 && <span className="csm-stock-code">{item.ticker}</span>}
-                                                {(businessMix.get(item.id)?.shares[item.sector] ?? 1) < .5 && <span className="csm-mixed-brand csm-badge">{t("综合", "Diversified")}</span>}
+                                                {isRisk && risk && <span className="csm-mixed-brand csm-badge" data-tone={item.active ? "active" : "warning"}>
+                                                    {risk.isShort ? t("做空", "Short") : t("2×融资", "2×")}
+                                                    {item.active ? "" : t("·停牌", "·Halt")}
+                                                </span>}
                                             </div>
-                                            {portfolio && <small>{t("{0} 股", "{0} shares", count(item.shares))}</small>}
+                                            <small>{t("{0} 股", "{0} shares", count(isRisk && risk ? risk.shares : item.shares))}</small>
                                         </div>
                                     </div>
-                                    {portfolio ? <PositionMetrics listing={item} /> : <>
-                                        <div className="csm-price csm-number">{item.open > 0 ? money(item.price) : "—"}</div>
-                                        <div className={`csm-change ${item.active ? direction(barChange(item)) : ""} csm-number`}>
-                                            {item.active ? percent(barChange(item)) : <span className="csm-badge" data-tone={item.status === ListingStatus.Halted ? "warning" : undefined}>{listingStatusLabel(t, item)}</span>}
+                                    {isRisk && risk ? <RiskPositionMetrics position={risk} /> : <PositionMetrics listing={item} />}
+                                </button>;
+                            }) : filtered.map(item => {
+                                const risk = chaosEnabled ? riskByTicker.get(item.ticker) : undefined;
+                                return <button key={item.id} className="csm-row csm-stock csm-table-row" type="button" aria-pressed={selected?.id === item.id} onClick={() => setSelection(item.id)}
+                                    title={`${item.name} · ${sectors[item.sector].name}${item.active ? "" : ` · ${listingStatusLabel(t, item)}`}`}>
+                                    <div className="csm-brand"><i className="csm-dot" style={{ backgroundColor: sectors[item.sector].color }} />
+                                        <div className="csm-brand-name">
+                                            <div className="csm-brand-heading">
+                                                <div className="csm-brand-title">{item.name}</div>
+                                                {item.ticker > 0 && <span className="csm-stock-code">{item.ticker}</span>}
+                                                {risk && <span className="csm-mixed-brand csm-badge" data-tone="active">{risk.isShort ? t("空", "Short") : t("融", "2×")}</span>}
+                                                {(businessMix.get(item.id)?.shares[item.sector] ?? 1) < .5 && <span className="csm-mixed-brand csm-badge">{t("综合", "Diversified")}</span>}
+                                            </div>
                                         </div>
-                                    </>}
-                                </button>
-                            ))}
-                            {!warehouse && filtered.length === 0 && <p className="csm-empty">{portfolio ? t("你的账户还没有持仓。", "You do not hold any shares yet.") : fishingStatus ||
-                                (sectorIndustries.length > 0 ? t("当前分类暂无上市股票。", "No listed stocks in this category.") : t("解除暂停，等待本市企业上市。", "Resume simulation to wait for local listings."))}</p>}
+                                    </div>
+                                    <div className="csm-price csm-number">{item.open > 0 ? money(item.price) : "—"}</div>
+                                    <div className={`csm-change ${item.active ? direction(barChange(item)) : ""} csm-number`}>
+                                        {item.active ? percent(barChange(item)) : <span className="csm-badge" data-tone={item.status === ListingStatus.Halted ? "warning" : undefined}>{listingStatusLabel(t, item)}</span>}
+                                    </div>
+                                </button>;
+                            })}
+                            {!warehouse && (portfolio ? portfolioRows.length === 0 : filtered.length === 0) && <p className="csm-empty">{portfolio ? (portfolioFilter === "risk" ? t("暂无融资或做空仓位。", "No margin or short positions.") : t("你的账户还没有持仓。", "You do not hold any shares yet.")) : fishingStatus ||
+                                (sectorIndustries.length > 0 ? t("当前分类暂无上市股票。", "No listed stocks in this category.")
+                                    : listings.length === 0 && overview.manualIpo === true ? t("当前为手动 IPO 模式，暂无上市股票。请前往「企业管理 → 待上市」审批首批新股。", "Manual IPO is active and no stocks are listed yet. Open Company management → IPO candidates to approve listings.")
+                                    : t("解除暂停，等待本市企业上市。", "Resume simulation to wait for local listings."))}</p>}
                         </div>
                     </aside>
                     <div className="csm-detail">
@@ -585,14 +714,28 @@ function MarketWindow({ close, companyRequest }: { close: () => void; companyReq
                             {!warehouse && (selected ? <CompanyDetail key={selected.id} listing={selected} business={businessMix.get(selected.id)}
                                     aliasLimit={snapshot.aliasLimit} hint={snapshot.valuationHint ?? ValuationHint.Band} locate={() => locateBranch(selected.id, false)} locatePending={Boolean(pendingFocus)}
                                     locateFailed={focusError === selected.id}
-                                    manage={() => { setManagedListingId(selected.id); setManagementRequest(value => value + 1); setView("ipo"); }}
-                                    bars={chart.id === selected.id ? chart.bars : []} /> : <div className="csm-empty">
+                                    manage={() => { setManagedListingId(selected.id); setManagementInitialView("listed"); setManagementRequest(value => value + 1); setView("ipo"); }}
+                                    bars={chart.id === selected.id ? chart.bars : []} />
+                                : !portfolio && listings.length === 0 && overview.manualIpo === true ? <div className="csm-empty-action">
+                                    <p className="csm-empty">{t("当前为手动审批上市，本市尚未有已挂牌股票。前往「企业管理 → 待上市」即可为达标企业（{0}）定价并批准上市。",
+                                        "Manual IPO is active and no stocks are listed yet. Visit Company management → IPO candidates to price and approve eligible brands ({0}).",
+                                        overview.ipoThreshold === 1 ? t("≥1 人在岗", "1+ staff") : overview.ipoThreshold === 2 ? t("≥30 人在岗或 ≥3 处营业点", "30+ staff or 3+ sites") : t("≥10 人在岗或 ≥2 处营业点", "10+ staff or 2+ sites"))}</p>
+                                    <button className="csm-button csm-button--primary" type="button" onClick={() => {
+                                        setManagedListingId("");
+                                        setManagementInitialView("ipo");
+                                        setManagementRequest(value => value + 1);
+                                        setView("ipo");
+                                    }}>{t("前往审批新股", "Approve IPOs")}</button>
+                                </div> : <div className="csm-empty">
                                     {portfolio ? t("从行情页选择一家公司即可买入。", "Choose a company on the Market tab to buy shares.") : t("选中一只上市股票可查看走势图。", "Choose a listed stock to view its chart.")}
                                 </div>)}
                         </div>
                         {!warehouse && <OrderTicket listing={selected} cash={cash} cashLimit={snapshot.cashLimit} commissionBasisPoints={snapshot.commissionBasisPoints}
                                 orderLimit={snapshot.orderLimit} positionLimit={snapshot.positionLimit} liquidationRecoveryPercent={snapshot.liquidationRecoveryPercent}
-                                atListingLimit={listings.length >= (snapshot.hardListingLimit ?? 60)} />}
+                                atListingLimit={listings.length >= (snapshot.hardListingLimit ?? 60)}
+                                slippageEnabled={Boolean(snapshot.regulationEnabled)}
+                                finance={finance} riskPosition={selected ? riskByTicker.get(selected.ticker) : undefined}
+                                modeSignal={tradeModeSignal} openFund={() => setView("chaos")} />}
                     </div>
                 </div>}
             </main>
@@ -631,7 +774,7 @@ function TreasuryPanel({ cash, state, dividend, dividendsEnabled }: { cash: numb
     if (!state?.ready) return <p className="csm-empty" role="status">{t("正在读取市财政。", "Reading city treasury…")}</p>;
     if (state.unlimited) return <section className="csm-treasury" aria-label={t("无限金钱投资池", "Unlimited-money investment pool")}>
         <h2>{t("独立投资池", "Independent investment pool")}</h2>
-        <p>{t("无限金钱档使用独立投资池。可在「选项 → 城市股市」设置新账户的初始资金。", "Unlimited-money saves use an independent pool. Set starting cash for new accounts under Options → City Stock Market.")}</p>
+        <p>{t("无限金钱档使用独立投资池，不支持杠杆交易、企业增发与国库划转。", "Unlimited-money saves use an independent pool; margin, share issues, and treasury transfers are disabled.")}</p>
         <div className="csm-stat-group"><div className="csm-treasury-metric"><span>{t("投资账户可用资金", "Available investment cash")}</span><strong>{money(cash)}</strong></div></div>
         <DividendReceipt dividend={dividend} enabled={dividendsEnabled} />
     </section>;
@@ -662,7 +805,7 @@ function TreasuryPanel({ cash, state, dividend, dividendsEnabled }: { cash: numb
             <div className="csm-treasury-metric"><span>{t("市财政", "City treasury")}</span><strong>{wholeMoney(state.cityCash)}</strong></div>
             <div className="csm-treasury-metric"><span>{t("投资账户可用资金", "Available investment cash")}</span><strong>{money(cash)}</strong></div>
             <div className="csm-treasury-metric">
-                <span className="csm-inline-stat">
+                <span className="csm-chaos-inline-stat">
                     <span>{t("可划回市财政", "Returnable to treasury")}</span>
                     <Tooltip tooltip={returnableTip}><span className="csm-listing-help" role="img" aria-label={returnableTip} tabIndex={0}>?</span></Tooltip>
                 </span>
@@ -718,12 +861,12 @@ function DividendReceipt({ dividend, enabled }: { dividend?: DividendResult; ena
             {dividend ? <>
                 <small>{t("{0} · 派息 {1} 只", "{0} · {1} stocks paid", labelMonth(t, dividend.month), count(dividend.stocks))}</small>
                 <strong>{t("实际到账 {0}", "Credited {0}", money(dividend.amount))}</strong>
-            </> : <small>{enabled ? t("跨月后按持仓与有效经营快照结算派息。", "Settles after month rollover using holdings and valid snapshots.") : t("可在模组设置中重新开启月度分红。", "Re-enable monthly dividends in mod settings.")}</small>}
+            </> : <small>{enabled ? t("跨月后按持仓与有效经营快照结算派息。", "Settles after month rollover using holdings and valid snapshots.") : t("盈利持仓将在跨月结算时自动派息。", "Profitable holdings settle automatically after month rollover.")}</small>}
         </div>
     </section>;
 }
 
-function PortfolioSummary({ cash, holdings }: { cash: number; holdings: Listing[] }) {
+function PortfolioSummary({ cash, holdings, riskPositions }: { cash: number; holdings: Listing[]; riskPositions: RiskPosition[] }) {
     const t = useMarketText();
     let marketValue = 0;
     let cost = 0;
@@ -731,13 +874,22 @@ function PortfolioSummary({ cash, holdings }: { cash: number; holdings: Listing[
         marketValue += listing.price * listing.shares;
         cost += listing.cost;
     }
-    const profit = marketValue - cost;
+    let riskEquity = 0;
+    let riskProfit = 0;
+    for (const position of riskPositions) {
+        riskEquity += position.equity;
+        riskProfit += position.pnl;
+    }
+    const spotProfit = marketValue - cost;
+    const totalProfit = spotProfit + riskProfit;
+    const totalAssets = cash + marketValue + riskEquity;
 
     return (
         <section className="csm-portfolio-summary csm-stat-group" aria-label={t("投资账户概况", "Portfolio summary")}>
-            <div><small>{t("总资产", "Total assets")}</small><strong className="csm-net-worth" title={money(cash + marketValue)}>{displayMoney(cash + marketValue)}</strong></div>
-            <div><small>{t("持仓市值", "Market value")}</small><strong title={money(marketValue)}>{displayMoney(marketValue)}</strong></div>
-            <div><small>{t("浮动盈亏", "Unrealized P/L")}</small><strong className={direction(profit)} title={signedMoney(profit)}>{displayGain(profit)}</strong></div>
+            <div><small>{t("总资产", "Total assets")}</small><strong className="csm-net-worth" title={money(totalAssets)}>{displayMoney(totalAssets)}</strong></div>
+            <div><small>{riskPositions.length > 0 ? t("现货市值", "Spot value") : t("持仓市值", "Market value")}</small><strong title={money(marketValue)}>{displayMoney(marketValue)}</strong></div>
+            {riskPositions.length > 0 && <div><small>{t("杠杆/做空净值", "Margin/Short equity")}</small><strong title={money(riskEquity)}>{displayMoney(riskEquity)}</strong></div>}
+            <div><small>{t("浮动盈亏", "Unrealized P/L")}</small><strong className={direction(totalProfit)} title={signedMoney(totalProfit)}>{displayGain(totalProfit)}</strong></div>
         </section>
     );
 }
@@ -838,6 +990,23 @@ function PositionMetrics({ listing }: { listing: Listing }) {
     );
 }
 
+function RiskPositionMetrics({ position }: { position: RiskPosition }) {
+    const t = useMarketText();
+    const debit = positionOpeningDebit(position);
+    const entryPrice = money(position.entry);
+
+    return (
+        <>
+            <div className="csm-holding-metric csm-number" title={t("预计平仓净值 {0} · 开仓价 {1}", "Est. equity {0} · Entry {1}", money(position.equity), entryPrice)}>
+                <span>{displayMoney(position.equity)}</span><small>{entryPrice}</small>
+            </div>
+            <div className={`csm-holding-metric ${direction(position.pnl)} csm-number`} title={signedMoney(position.pnl)}>
+                <span>{displayGain(position.pnl)}</span><small>{positionReturn(position.pnl, debit)}</small>
+            </div>
+        </>
+    );
+}
+
 function BusinessBreakdown({ main, business, expanded, toggle }: {
     main: number; business: BusinessMix; expanded: boolean; toggle: () => void;
 }) {
@@ -923,13 +1092,19 @@ function CompanyDetail({ listing, bars, business, aliasLimit, hint, locate, loca
                     <div><small>{t("原版利润样本", "Game profit sample")}</small><strong title={profit}>{listing.reports ? compactCurrency(listing.profit) ?? profit : profit}</strong></div>
                     <div><small>{valueLabel}</small><strong>{value}</strong></div>
                 </div>
-                {listing.active && <ValuationFactors hint={hint} estimate={listing.valuation} dividendRate={listing.monthlyDividendRate} />}
+                {listing.active && <ValuationFactors hint={hint} estimate={listing.valuation} dividendRate={listing.monthlyDividendRate}
+                    shockKind={listing.shockKind} shockPct={listing.shockPct} earningsSurprise={listing.earningsSurprise}
+                    shortCrowding={listing.shortCrowding} squeezing={listing.squeezing} samplesUntilEarnings={listing.samplesUntilEarnings} />}
             </div>
         </>
     );
 }
 
-function ValuationFactors({ hint, estimate, dividendRate }: { hint: ValuationHint; estimate?: ValuationEstimate; dividendRate?: number }) {
+function ValuationFactors({ hint, estimate, dividendRate, shockKind, shockPct, earningsSurprise, shortCrowding, squeezing, samplesUntilEarnings }: {
+    hint: ValuationHint; estimate?: ValuationEstimate; dividendRate?: number;
+    shockKind?: number; shockPct?: number; earningsSurprise?: number;
+    shortCrowding?: number; squeezing?: boolean; samplesUntilEarnings?: number;
+}) {
     const t = useMarketText();
     if (!estimate) return <div className="csm-valuation">{t("缺少有效利润样本", "No valid profit sample")}</div>;
 
@@ -944,9 +1119,46 @@ function ValuationFactors({ hint, estimate, dividendRate }: { hint: ValuationHin
     const taxLabel = taxAdjustment === 0 ? t("中性", "Neutral") : t("因子 {0}", "Factor {0}", percent(taxEffect));
 
     const label = hint === ValuationHint.None ? t("经营摘要", "Fundamentals") : t("估值依据", "Valuation factors");
+    const shockMeta = shockKind === 1 ? { label: t("突发火情", "Fire impact"), tone: "loss" as const }
+        : shockKind === 2 ? { label: t("供电吃紧", "Power outage"), tone: "warning" as const }
+        : shockKind === 3 ? { label: t("供水受限", "Water shortage"), tone: "warning" as const }
+        : shockKind === 4 ? { label: t("快报超预期", "Earnings beat"), tone: "rise" as const }
+        : shockKind === 5 ? { label: t("业绩爆雷", "Earnings miss"), tone: "fall" as const }
+        : shockKind === 6 ? { label: t("税政重估", "Tax repricing"), tone: "active" as const }
+        : shockKind === 7 ? { label: t("轧空行情", "Short squeeze"), tone: "rise" as const }
+        : null;
+    const shockText = shockMeta
+        ? (shockPct !== undefined ? `${shockMeta.label} ${shockPct > 0 ? "+" : ""}${shockPct.toFixed(1)}%` : shockMeta.label)
+        : "";
+    const forecastHint = t("每 16 轮采样对比该公司最新利润率、在岗人数与近期平均表现。显著好于近期趋势会刺激买盘冲高，显著滑坡会引发抛压。",
+        "Compares the firm's latest margin and staffing against its recent trend every 16 samples. Outperforming lifts buying demand; sharp drops spark selling.");
+    const countdownHint = t("该公司即将发布新一轮业绩快报，可结合近期经营与街头风声提前研判。",
+        "This company's next earnings update is coming soon. Watch margins, staffing, and street buzz ahead of release.");
+    const crowdingHint = t("当前全市场空头仓位较为拥挤，若后续股价拉升或快报超预期，容易触发逼空加速上涨。",
+        "Short positions are crowded on this stock. Any rally or earnings beat could ignite a violent short squeeze.");
+    const forecastBadgeText = earningsSurprise === undefined ? ""
+        : earningsSurprise >= 6 ? t("业绩超预期 +{0}%", "Beat forecast +{0}%", earningsSurprise.toFixed(1))
+        : earningsSurprise <= -6 ? t("业绩不及预期 −{0}%", "Missed forecast −{0}%", Math.abs(earningsSurprise).toFixed(1))
+        : t("业绩符合预期", "In line with forecast");
     return (
         <div className="csm-valuation" role="group" aria-label={label}>
             <span>{label}</span>
+            {shockMeta && <span className="csm-valuation-factor csm-badge" data-tone={shockMeta.tone}>{shockText}</span>}
+            {!squeezing && shortCrowding !== undefined && shortCrowding >= 50 && <Tooltip tooltip={crowdingHint}>
+                <span className="csm-valuation-factor csm-badge" data-tone="warning">
+                    {t("空头拥挤 {0}%", "Short crowded {0}%", Math.round(shortCrowding))}
+                </span>
+            </Tooltip>}
+            {samplesUntilEarnings !== undefined && samplesUntilEarnings <= 4 && <Tooltip tooltip={countdownHint}>
+                <span className="csm-valuation-factor csm-badge" data-tone={samplesUntilEarnings <= 2 ? "active" : undefined}>
+                    {t("快报倒计时 {0} 轮", "Earnings in {0}", samplesUntilEarnings)}
+                </span>
+            </Tooltip>}
+            {earningsSurprise !== undefined && <Tooltip tooltip={forecastHint}>
+                <span className="csm-valuation-factor csm-badge" data-tone={earningsSurprise >= 6 ? "rise" : earningsSurprise <= -6 ? "fall" : undefined}>
+                    {forecastBadgeText}
+                </span>
+            </Tooltip>}
             <span className="csm-valuation-factor csm-badge">
                 {locationChange === undefined ? t("增长待对比", "Growth comparison pending") : locationChange === 0 ? t("营业点持平", "Locations unchanged") : t("营业点 {0}", "Locations {0}", signedCount(locationChange))}
             </span>
@@ -961,25 +1173,55 @@ function ValuationFactors({ hint, estimate, dividendRate }: { hint: ValuationHin
     );
 }
 
+type TradeMode = "spot" | "margin" | "short";
 type OrderTicketProps = Pick<Snapshot, "cash" | "cashLimit" | "commissionBasisPoints" | "orderLimit" | "positionLimit" | "liquidationRecoveryPercent">
-    & { listing?: Listing; atListingLimit: boolean };
+    & {
+        listing?: Listing;
+        atListingLimit: boolean;
+        slippageEnabled?: boolean;
+        finance?: FinanceState;
+        riskPosition?: RiskPosition;
+        modeSignal: { mode: TradeMode; seq: number };
+        openFund: () => void;
+    };
 
 function commissionFor(notional: number, rate: number) {
     return Math.floor((notional * rate + basisPointScale / 2) / basisPointScale);
 }
 
-function affordableShares(budget: number, price: number, rate: number, orderLimit: number) {
-    if (price <= 0) return 0;
+function computeOrderSlippageRate(notionalCents: number, workers: number, issueCap: number, sameDirPressure: number) {
+    const liquidity = Math.max(issueCap * 15, Math.max(10, workers) * 400_000);
+    const ratio = (Math.max(0, notionalCents) + Math.max(0, sameDirPressure)) / liquidity;
+    return ratio <= 0.25 ? 0 : Math.min(0.035, 0.012 * Math.sqrt(ratio - 0.25));
+}
 
-    // 反解含佣金四舍五入的买入成本，多算一股用于识别单笔上限。
-    const probe = price * (orderLimit + 1);
-    const cents = Math.min(budget, probe + commissionFor(probe, rate));
-    return Math.floor((cents * basisPointScale + basisPointScale / 2 - 1) / (price * (basisPointScale + rate)));
+function applyOrderSlippagePrice(price: number, buy: boolean, slippageRate: number) {
+    if (slippageRate <= 0) return price;
+    const mult = buy ? 1 + slippageRate : 1 - slippageRate;
+    return Math.max(500, Math.min(100_000, Math.round(price * mult)));
+}
+
+function affordableShares(budget: number, price: number, rate: number, orderLimit: number, workers: number, issueCap: number, sameDirPressure: number, slippageEnabled: boolean) {
+    if (price <= 0) return 0;
+    let low = 0;
+    let high = orderLimit;
+    while (low < high) {
+        const mid = Math.ceil((low + high) / 2);
+        const slip = slippageEnabled ? computeOrderSlippageRate(mid * price, workers, issueCap, sameDirPressure) : 0;
+        const fill = applyOrderSlippagePrice(price, true, slip);
+        const value = mid * fill;
+        const total = value + commissionFor(value, rate);
+        if (total <= budget) low = mid;
+        else high = mid - 1;
+    }
+    return low;
 }
 
 function OrderTicket({ listing, cash, cashLimit, commissionBasisPoints, orderLimit, positionLimit,
-    liquidationRecoveryPercent = 80, atListingLimit }: OrderTicketProps) {
+    liquidationRecoveryPercent = 80, atListingLimit, slippageEnabled = false, finance, riskPosition, modeSignal, openFund }: OrderTicketProps) {
     const t = useMarketText();
+    const chaosEnabled = Boolean(finance?.ready && finance.finite);
+    const [mode, setMode] = useState<TradeMode>("spot");
     const [manualQuantity, setManualQuantity] = useState("1");
     const [allocation, setAllocation] = useState<Allocation | null>(null);
     const [buy, setBuy] = useState(true);
@@ -988,6 +1230,19 @@ function OrderTicket({ listing, cash, cashLimit, commissionBasisPoints, orderLim
     const [feedback, setFeedback] = useState("");
     useEffect(() => setFeedback(""), [t]);
     const receipt = useValue(orderStatus);
+    const lastSignal = useRef(0);
+
+    useEffect(() => {
+        if (modeSignal.seq === 0 || modeSignal.seq === lastSignal.current) return;
+        lastSignal.current = modeSignal.seq;
+        setMode(chaosEnabled ? modeSignal.mode : "spot");
+    }, [modeSignal, chaosEnabled]);
+
+    useEffect(() => {
+        if (!chaosEnabled || !riskPosition) return;
+        if (mode === "margin" && riskPosition.isShort) setMode("short");
+        else if (mode === "short" && !riskPosition.isShort) setMode("margin");
+    }, [listing?.id]);
 
     useEffect(() => {
         if (!pending) return;
@@ -1006,23 +1261,57 @@ function OrderTicket({ listing, cash, cashLimit, commissionBasisPoints, orderLim
         return () => window.clearTimeout(timeout);
     }, [pending, receipt]);
 
+    const effectiveMode: TradeMode = chaosEnabled ? mode : "spot";
     const receiptText = pending ? t("{0} 订单已提交，等待回执。", "{0} order submitted. Waiting for receipt.", pending.company) : feedback;
     if (!listing) {
         return receiptText ? <div className="csm-ticket"><div className="csm-status" role="status">{receiptText}</div></div> : null;
     }
 
     const stock = listing;
+    const conflictTip = t("请先平仓当前风险仓位", "Close the current risk position first");
+    const marginDisabled = Boolean(riskPosition && riskPosition.isShort);
+    const shortDisabled = Boolean(riskPosition && !riskPosition.isShort);
+    const marginButton = <button className="csm-button csm-segment" type="button" aria-pressed={effectiveMode === "margin"}
+        disabled={marginDisabled} onClick={() => setMode("margin")}>
+        {t("2×融资", "2× Margin")}{riskPosition && !riskPosition.isShort ? " ·" : ""}
+    </button>;
+    const shortButton = <button className="csm-button csm-segment" type="button" aria-pressed={effectiveMode === "short"}
+        disabled={shortDisabled} onClick={() => setMode("short")}>
+        {t("做空", "Short")}{riskPosition?.isShort ? " ·" : ""}
+    </button>;
+    const modeSwitcher = chaosEnabled ? (
+        <div className="csm-ticket-modes csm-segmented" role="group" aria-label={t("交易模式", "Trade mode")}>
+            <button className="csm-button csm-segment" type="button" aria-pressed={effectiveMode === "spot"}
+                onClick={() => setMode("spot")}>{t("现货", "Spot")}</button>
+            {marginDisabled ? <Tooltip tooltip={conflictTip}>{marginButton}</Tooltip> : marginButton}
+            {shortDisabled ? <Tooltip tooltip={conflictTip}>{shortButton}</Tooltip> : shortButton}
+        </div>
+    ) : null;
+
+    if (effectiveMode !== "spot" && finance) {
+        return <div className="csm-ticket">
+            <RiskOrderSection mode={effectiveMode} listing={stock} state={finance} position={riskPosition}
+                cash={cash} commissionBps={commissionBasisPoints} formatMoney={money}
+                openFund={openFund} modeSwitcher={modeSwitcher} />
+        </div>;
+    }
+
     const remainingCapacity = positionLimit - stock.shares;
     const capacity = buy ? Math.min(orderLimit, remainingCapacity) : orderLimit;
+    const issueCap = finance?.issueCap ?? 200_000;
+    const rawPressure = stock.orderPressure ?? 0;
+    const sameDirPressure = (buy && rawPressure > 0) ? rawPressure : (!buy && rawPressure < 0) ? -rawPressure : 0;
     const requestedShares = allocation === null ? 0 : buy
-        ? affordableShares(Math.floor(cash * (allocation / 100)), stock.price, commissionBasisPoints, orderLimit)
+        ? affordableShares(Math.floor(cash * (allocation / 100)), stock.price, commissionBasisPoints, orderLimit, stock.workers, issueCap, sameDirPressure, slippageEnabled)
         : Math.floor(stock.shares * (allocation / 100));
     const quantity = allocation === null ? manualQuantity : String(Math.min(capacity, requestedShares));
     const shares = Number(quantity);
-    const amount = shares * stock.price;
+    const valid = /^\d+$/.test(quantity) && Number.isInteger(shares) && shares >= 1 && shares <= orderLimit;
+    const slippageRate = slippageEnabled && valid && stock.active ? computeOrderSlippageRate(shares * stock.price, stock.workers, issueCap, sameDirPressure) : 0;
+    const fillPrice = valid && stock.active ? applyOrderSlippagePrice(stock.price, buy, slippageRate) : stock.price;
+    const amount = shares * fillPrice;
     const commission = commissionFor(amount, commissionBasisPoints);
     const settlement = buy ? amount + commission : amount - commission;
-    const valid = /^\d+$/.test(quantity) && Number.isInteger(shares) && shares >= 1 && shares <= orderLimit;
     const quantityProblem = valid ? "" : allocation === null ? t("请输入 1 至 {0} 股。", "Enter 1 to {0} shares.", count(orderLimit)) : t("当前比例不足 1 股。", "Allocation buys less than one share.");
     const problem = getOrderProblem(t, stock, buy, shares, quantityProblem, settlement, buy ? cash : cashLimit - cash, remainingCapacity);
     const profit = stock.price * stock.shares - stock.cost;
@@ -1060,11 +1349,18 @@ function OrderTicket({ listing, cash, cashLimit, commissionBasisPoints, orderLim
         const change = proceeds - stock.cost;
         const unavailable = proceeds > cashLimit - cash;
         return <section className="csm-ticket" aria-label={t("场外清算", "Position liquidation")}>
-            <div className="csm-position">
+            {chaosEnabled ? <div className="csm-ticket-head">
+                {modeSwitcher}
+                <div className="csm-ticket-meta">
+                    <span className="csm-badge" data-tone="warning">{t("场外清算", "Position liquidation")}</span>
+                    <span className="csm-ticket-meta-item">{t("残值 {0}%", "Recovery {0}%", liquidationRecoveryPercent)}</span>
+                    <span className="csm-ticket-meta-item">{t("{0} 股 · 每股 {1}", "{0} shares · {1} each", count(stock.shares), money(unitPrice))}</span>
+                </div>
+            </div> : <div className="csm-position">
                 <strong>{t("场外清算", "Position liquidation")}</strong>
                 <span>{t("残值 {0}%", "Recovery {0}%", liquidationRecoveryPercent)}</span>
                 <span>{t("{0} 股 · 每股 {1}", "{0} shares · {1} each", count(stock.shares), money(unitPrice))}</span>
-            </div>
+            </div>}
             <div className="csm-order">
                 <div className="csm-order-total">
                     <small>{t("预计到账 {0} · 佣金 {1}", "Est. proceeds {0} · Fee {1}", money(proceeds), money(fee))}</small>
@@ -1089,10 +1385,16 @@ function OrderTicket({ listing, cash, cashLimit, commissionBasisPoints, orderLim
                     ? t("正在确认品牌离城，还需 {0} 轮有效采样。", "Confirming the brand's departure. {0} valid samples remaining.", stock.remainingClearanceSamples)
                     : t("等待有效经营采样，确认品牌离城后开始计时。", "Waiting for a valid business sample to confirm departure before starting the countdown.");
         return <section className="csm-ticket" aria-label={t("场外清算", "Position liquidation")}>
-            <div className="csm-position">
+            {chaosEnabled ? <div className="csm-ticket-head">
+                {modeSwitcher}
+                <div className="csm-ticket-meta">
+                    <strong className="csm-badge" data-tone="warning">{t("场外清算暂未开放", "Liquidation not yet available")}</strong>
+                    <span className="csm-ticket-meta-item">{t("持有 {0} 股", "Holding {0} shares", count(stock.shares))}</span>
+                </div>
+            </div> : <div className="csm-position">
                 <strong className="csm-badge" data-tone="warning">{t("场外清算暂未开放", "Liquidation not yet available")}</strong>
                 <span>{t("持有 {0} 股", "Holding {0} shares", count(stock.shares))}</span>
-            </div>
+            </div>}
             <div className="csm-status">{reason}</div>
             <div className="csm-status">{t("达到退市预警后，可自行确认折价清算全部持仓，也可等待复牌。", "Once a delisting warning appears, you can liquidate the entire position at a discount or wait for trading to resume.")}</div>
             {receiptText && <div className="csm-status" role="status">{receiptText}</div>}
@@ -1101,9 +1403,18 @@ function OrderTicket({ listing, cash, cashLimit, commissionBasisPoints, orderLim
 
     return (
         <div className="csm-ticket">
-            <div className="csm-position"><strong>{t("交易", "Trade")}</strong><span>{t("持有 ", "Holding ")}{count(stock.shares)}{t(" 股", " shares")}</span>
+            {chaosEnabled ? <div className="csm-ticket-head">
+                {modeSwitcher}
+                <div className="csm-ticket-meta">
+                    <span>{t("持有 {0} 股", "Holding {0} sh", count(stock.shares))}</span>
+                    {stock.shares > 0 && <>
+                        <span className="csm-ticket-meta-item">{t("均价 {0}", "Avg {0}", money(Math.round(stock.cost / stock.shares)))}</span>
+                        <span className={`csm-ticket-meta-item ${direction(profit)}`} title={signedMoney(profit)}>{t("浮盈 {0}", "P/L {0}", displayGain(profit))}</span>
+                    </>}
+                </div>
+            </div> : <div className="csm-position"><strong>{t("交易", "Trade")}</strong><span>{t("持有 ", "Holding ")}{count(stock.shares)}{t(" 股", " shares")}</span>
                 {stock.shares > 0 && <><span>{t("均价 ", "Avg. cost ")}{money(Math.round(stock.cost / stock.shares))}</span><span className={direction(profit)} title={signedMoney(profit)}>{t("浮动盈亏 ", "Unrealized P/L ")}{displayGain(profit)}</span></>}
-            </div>
+            </div>}
             <div className="csm-order">
                 <div className="csm-order-side csm-segmented">
                     <button className="csm-button csm-segment" data-side="buy" type="button" aria-pressed={buy} disabled={Boolean(pending)} onClick={() => changeSide(true)}>{t("买入", "Buy")}</button>
@@ -1120,7 +1431,11 @@ function OrderTicket({ listing, cash, cashLimit, commissionBasisPoints, orderLim
                         <small>{buy ? t("预计支出", "Est. total cost") : t("预计到账", "Est. proceeds")}</small>
                         <strong>{valid && stock.active ? money(settlement) : "—"}</strong>
                     </div>
-                    {valid && stock.active && <small className="csm-order-fee">{`${buy ? t("含佣金", "Incl. fee") : t("扣佣金", "Less fee")}\u00a0${money(commission)}`}</small>}
+                    {valid && stock.active && <small className="csm-order-fee">
+                        {slippageRate > 0
+                            ? `${buy ? t("含佣金", "Incl. fee") : t("扣佣金", "Less fee")}\u00a0${money(commission)} · ${t("巨鲸滑点", "Slippage")} ${(slippageRate * 100).toFixed(2)}%`
+                            : `${buy ? t("含佣金", "Incl. fee") : t("扣佣金", "Less fee")}\u00a0${money(commission)}`}
+                    </small>}
                 </div>
                 <button className="csm-submit csm-button csm-button--primary" data-action={buy ? "buy" : "sell"} type="button" disabled={Boolean(problem || pending)} onClick={placeOrder}>{pending ? t("等待回执", "Waiting for receipt") : t("确认{0}", "Confirm {0}", buy ? t("买入", "Buy") : t("卖出", "Sell"))}</button>
             </div>

@@ -127,13 +127,17 @@ namespace CityStockMarket
 
         [SettingsUISection(RulesTab, RulesTab)]
         [SettingsUIHideByCondition(typeof(StockMarketSettings), nameof(HideCustomRules))]
-        [SettingsUISlider(min = 5, max = 35, step = 5)]
+        [SettingsUISlider(min = 5, max = 50, step = 5)]
         public int CustomCommissionBps { get; set; } = 15;
 
         [SettingsUISection(RulesTab, RulesTab)]
         [SettingsUIHideByCondition(typeof(StockMarketSettings), nameof(HideCustomRules))]
         [SettingsUISlider(min = 50, max = 90, step = 10)]
         public int CustomLiquidationRecovery { get; set; } = 80;
+
+        [SettingsUISection(RulesTab, RulesTab)]
+        [SettingsUIHideByCondition(typeof(StockMarketSettings), nameof(HideCustomRules))]
+        public bool CustomMarketRegulation { get; set; }
 
         public bool HideCustomRules() => MarketPreset != MarketPreset.Custom;
 
@@ -170,6 +174,7 @@ namespace CityStockMarket
             CustomTaxSensitivity = CustomVolatility = CustomDividendMultiplier = 100;
             CustomCommissionBps = 15;
             CustomLiquidationRecovery = 80;
+            CustomMarketRegulation = false;
         }
     }
 
@@ -201,13 +206,13 @@ namespace CityStockMarket
                     : "Use red for gains and green for losses. Turn off for green gains and red losses.",
                 [settings.GetOptionLabelLocaleID(nameof(StockMarketSettings.ShowNewsTicker))] = simplifiedChinese ? "显示滚动新闻" : "Show market news ticker",
                 [settings.GetOptionDescLocaleID(nameof(StockMarketSettings.ShowNewsTicker))] = simplifiedChinese
-                    ? "在城市股市看板滚动播报企业经营动态与行情快讯。"
-                    : "Rotate company updates and market headlines in the stock market panel.",
+                    ? "在城市股市看板滚动播报企业经营动态、市场警报与市民热议。"
+                    : "Rotate company updates, market alerts, and citizen buzz in the stock market panel.",
                 [settings.GetOptionLabelLocaleID(nameof(StockMarketSettings.SyncChirper))] = simplifiedChinese
-                    ? "同步重点新闻到微谈（需 Custom Chirps）" : "Send headlines to Chirper (requires Custom Chirps)",
+                    ? "同步重点新闻与市民热议到微谈（需 Custom Chirps）" : "Send headlines & citizen buzz to Chirper (requires Custom Chirps)",
                 [settings.GetOptionDescLocaleID(nameof(StockMarketSettings.SyncChirper))] = simplifiedChinese
-                    ? "请额外下载 Custom Chirps（Paradox Mods 编号 121812），并在同一播放集中启用。启用后，重点消息可在微谈中查看，股市看板上的滚动新闻由独立开关控制。"
-                    : "Download Custom Chirps (Paradox Mods ID 121812) and enable it in the same playset. Priority headlines then appear in Chirper. The board ticker has its own setting.",
+                    ? "请额外下载 Custom Chirps（Paradox Mods 编号 121812），并在同一播放集中启用。启用后，重点消息与市民热议可在微谈中查看，股市看板上的滚动新闻由独立开关控制。"
+                    : "Download Custom Chirps (Paradox Mods ID 121812) and enable it in the same playset. Priority headlines and citizen buzz then appear in Chirper. The board ticker has its own setting.",
                 [settings.GetOptionLabelLocaleID(nameof(StockMarketSettings.SandboxStartingPool))] = simplifiedChinese
                     ? "无限金钱档初始投资池" : "Starting investment pool in unlimited-money cities",
                 [settings.GetOptionDescLocaleID(nameof(StockMarketSettings.SandboxStartingPool))] = simplifiedChinese
@@ -243,15 +248,16 @@ namespace CityStockMarket
             Option(nameof(StockMarketSettings.DirectedInvestmentMaxSlots), "全城最高冷却名额", "Maximum citywide slots", "实际名额随上市数增加。提高上限可同时扶持更多品牌。", "Available slots grow with listing count. Higher limits allow more brands to be funded concurrently.");
             entries[settings.GetOptionTabLocaleID(StockMarketSettings.RulesTab)] = simplifiedChinese ? "规则" : "Rules";
             entries[settings.GetOptionLabelLocaleID(nameof(StockMarketSettings.PresetSummary))] = simplifiedChinese
-                ? "轻松：估值评级 · 波动 0.85× · 税率影响 1.0× · 分红 1.0× · 佣金 0.15% · 清算残值 80%\n精英：隐藏估值 · 波动 1.8× · 税率影响 1.8× · 分红 1.5× · 佣金 0.25% · 清算残值 50%"
-                : "Relaxed: valuation bands · 0.85× volatility · 1.0× tax effect · 1.0× dividends · 0.15% fee · 80% recovery\nElite: hidden valuation · 1.8× volatility · 1.8× tax effect · 1.5× dividends · 0.25% fee · 50% recovery";
-            Option(nameof(StockMarketSettings.MarketPreset), "股市模式", "Market preset", "轻松提供估值评级，波动温和。精英波动更大、分红倍率更高，佣金和清算折价也更高。自定义可单独调节规则。", "Relaxed offers valuation bands and calmer movement. Elite increases volatility, dividend rates, fees and liquidation discounts. Custom unlocks individual controls.");
+                ? "轻松：估值评级 · 波动 0.85× · 税率影响 1.0× · 稳健分红 · 佣金 0.15% · 清算残值 80% · 温和情绪（无监管问询与滑点）\n精英：隐藏估值 · 波动 1.8× · 税率影响 1.6× · 高息分红 · 佣金 0.50% · 清算残值 55% · 完整情绪周期与监管/滑点"
+                : "Relaxed: valuation bands · 0.85× volatility · 1.0× tax impact · steady dividends · 0.15% fee · 80% recovery · mild sentiment (no audits/slippage)\nElite: hidden valuation · 1.8× volatility · 1.6× tax impact · high dividends · 0.50% fee · 55% recovery · full sentiment, audits & slippage";
+            Option(nameof(StockMarketSettings.MarketPreset), "股市模式", "Market preset", "轻松提供估值评级、温和情绪且无监管罚款和滑点。精英启用完整情绪周期、高息分红、大单滑点与内幕监管问询。自定义可单独调节规则。", "Relaxed offers valuation bands, milder mood swings, and no audits or slippage. Elite enables full sentiment cycles, higher dividends, order slippage, and regulatory audits. Custom unlocks individual controls.");
             Option(nameof(StockMarketSettings.CustomValuationHint), "估值提示", "Valuation hints", "选择隐藏、显示评级或显示精确参考价。", "Hide hints, show valuation bands, or show exact fair values.");
             Option(nameof(StockMarketSettings.CustomTaxSensitivity), "税率影响（%）", "Tax impact (%)", "100 对应原版模组税率影响。调高会放大税率调整对估值的影响。", "100 preserves the original mod tax impact. Higher values make fair values respond more strongly to taxes.");
             Option(nameof(StockMarketSettings.CustomVolatility), "行情波动（%）", "Market volatility (%)", "100 对应基础波动。调高会扩大随机波动，降低回归速度。", "100 is baseline volatility. Higher values increase noise and slow mean reversion.");
             Option(nameof(StockMarketSettings.CustomDividendMultiplier), "分红倍率（%）", "Dividend multiplier (%)", "100 为基础分红，0 关闭分红。高分红与低佣金组合可能放宽短线套利限制。", "100 is the base payout; 0 turns off payouts. High dividends and low fees may permit short-term gains.");
             Option(nameof(StockMarketSettings.CustomCommissionBps), "单边佣金（基点）", "One-way commission (bps)", "15 个基点等于 0.15%。低佣金与高分红组合可能放宽短线套利限制。", "15 basis points equals 0.15%. Low fees combined with high dividends may permit short-term gains.");
             Option(nameof(StockMarketSettings.CustomLiquidationRecovery), "停牌清算残值（%）", "Halted stock recovery (%)", "手动清算时，以停牌前的价格乘残值率，再扣佣金。", "Voluntary liquidation uses the last price multiplied by this percentage, less fees.");
+            Option(nameof(StockMarketSettings.CustomMarketRegulation), "监管问询与盘口滑点", "Regulatory audits & order slippage", "开启后启用全幅市场情绪、税率缓释传导、大额订单滑点，以及调税前后重仓触发监管问询。仅普通资金档生效。", "Enables full sentiment swings, gradual tax repricing, large-order slippage, and regulatory audits for heavy trades near tax changes. Finite-money saves only.");
             EnumLabel(MarketPreset.Relaxed, "轻松 · 稳健容错", "Relaxed · Steady & forgiving");
             EnumLabel(MarketPreset.Elite, "精英 · 交易更难但收益更高", "Elite · Harder trades, higher reward");
             EnumLabel(MarketPreset.Custom, "自定义 · 微调参数", "Custom · Tune parameters");

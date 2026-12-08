@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using Unity.Entities;
 
 namespace CityStockMarket
 {
@@ -8,17 +9,25 @@ namespace CityStockMarket
     {
         internal int Id;
         internal int Published;
+        internal int Kind;
         internal string ListingId;
+        internal string SenderName;
+        internal Entity SenderEntity;
         internal string Text;
     }
 
     internal sealed class MarketNews
     {
+        internal const int KindFinance = 0;
+        internal const int KindResident = 1;
+        internal const int KindAlert = 2;
+
         internal const int HeadlinesPerSample = 2;
-        internal const int HeadlineLimit = 10;
+        internal const int HeadlineLimit = 12;
         internal const int HistorySamples = 6;
         private const int CompanyCooldown = 3;
         private const int SectorCooldown = 4;
+        private const int ChatterCooldown = 3;
         private const int ChirperCooldown = 5;
 
         private struct Sample
@@ -35,10 +44,14 @@ namespace CityStockMarket
         private struct Candidate
         {
             internal string Key;
+            internal int Kind;
             internal string ListingId;
+            internal string SenderName;
+            internal Entity SenderEntity;
             internal string Text;
             internal double Priority;
             internal bool ChirperEligible;
+            internal bool Urgent;
         }
 
         private static readonly string[] sectorNames = { "制造", "商业", "办公", "原料开采", "渔业" };
@@ -46,17 +59,20 @@ namespace CityStockMarket
         private readonly Dictionary<string, Sample> previous = new Dictionary<string, Sample>();
         private readonly Dictionary<string, int> lastPublished = new Dictionary<string, int>();
         private readonly List<Candidate> candidates = new List<Candidate>(MarketBook.ListingLimit + 1);
-        private readonly List<Candidate> events = new List<Candidate>(8);
+        private readonly List<Candidate> events = new List<Candidate>(12);
         private readonly List<MarketHeadline> headlines = new List<MarketHeadline>(HeadlineLimit);
         private readonly int[] sectorCounts = new int[sectorNames.Length];
         private readonly double[] sectorMoves = new double[sectorNames.Length];
+        private Candidate? pendingChatter;
         private int sampleNumber;
         private int headlineId;
+        private int lastChatterSample = -ChatterCooldown;
         private int lastChirperSample = -ChirperCooldown;
         private MarketHeadline currentTop;
 
         internal IReadOnlyList<MarketHeadline> Headlines => headlines;
         internal int OpenStocks { get; private set; }
+        internal int SampleAge(MarketHeadline headline) => headline == null ? 0 : Math.Max(0, sampleNumber - headline.Published);
 
         internal void Reset()
         {
@@ -65,7 +81,9 @@ namespace CityStockMarket
             candidates.Clear();
             events.Clear();
             headlines.Clear();
+            pendingChatter = null;
             sampleNumber = OpenStocks = 0;
+            lastChatterSample = -ChatterCooldown;
             lastChirperSample = -ChirperCooldown;
             currentTop = null;
         }
@@ -75,6 +93,7 @@ namespace CityStockMarket
             candidates.Clear();
             events.Clear();
             headlines.Clear();
+            pendingChatter = null;
             currentTop = null;
         }
 
@@ -100,8 +119,16 @@ namespace CityStockMarket
                 }
 
                 OpenStocks++;
-                var current = new Sample { Sector = listing.Sector, Price = listing.Price, FairPrice = listing.FairPrice,
-                    Locations = listing.Locations, Workers = listing.Workers, Capacity = listing.Capacity, Margin = listing.Valuation?.Margin };
+                var current = new Sample
+                {
+                    Sector = listing.Sector,
+                    Price = listing.Price,
+                    FairPrice = listing.FairPrice,
+                    Locations = listing.Locations,
+                    Workers = listing.Workers,
+                    Capacity = listing.Capacity,
+                    Margin = listing.Valuation?.Margin
+                };
                 if (enabled && previous.TryGetValue(listing.Id, out Sample before))
                 {
                     double move = Change(before.Price, current.Price);
@@ -123,6 +150,7 @@ namespace CityStockMarket
             {
                 events.Clear();
                 headlines.Clear();
+                pendingChatter = null;
                 return;
             }
             AddSectorNews();
@@ -134,24 +162,77 @@ namespace CityStockMarket
                 return rank != 0 ? rank : string.CompareOrdinal(first.Key, second.Key);
             });
 
+            double topPriority = double.MinValue;
             for (int i = 0; i < Math.Min(HeadlinesPerSample, candidates.Count); i++)
             {
                 Candidate item = candidates[i];
-                MarketHeadline headline = Enqueue(item.ListingId, item.Text);
-                if (currentTop == null && item.ChirperEligible) currentTop = headline;
+                MarketHeadline headline = Enqueue(item.ListingId, item.Text, item.Kind, item.SenderName, item.SenderEntity);
+                if (currentTop == null && item.ChirperEligible)
+                {
+                    currentTop = headline;
+                    topPriority = item.Priority;
+                }
                 lastPublished[item.Key] = sampleNumber;
+            }
+
+            if (pendingChatter.HasValue)
+            {
+                Candidate chatter = pendingChatter.Value;
+                pendingChatter = null;
+                if (chatter.Urgent || sampleNumber - lastChatterSample >= ChatterCooldown)
+                {
+                    MarketHeadline residentHeadline = Enqueue(chatter.ListingId, chatter.Text, KindResident, chatter.SenderName, chatter.SenderEntity);
+                    lastChatterSample = sampleNumber;
+                    if (chatter.ChirperEligible && (currentTop == null || chatter.Priority > topPriority))
+                        currentTop = residentHeadline;
+                }
             }
         }
 
-        internal void PublishPolicy(string id, string text) => Enqueue(id, text);
+        internal void PublishPolicy(string id, string text) => Enqueue(id, text, KindFinance, null, Entity.Null);
 
         // 自动事件先进入候选池，与经营异动共用每轮头条预算和微谈冷却。
-        internal void PublishEvent(string key, string listingId, string text, int priority, bool chirperEligible) =>
-            events.Add(new Candidate { Key = "event/" + key, ListingId = listingId, Text = text, Priority = priority, ChirperEligible = chirperEligible });
+        internal void PublishEvent(string key, string listingId, string text, int priority, bool chirperEligible, int kind = KindFinance) =>
+            events.Add(new Candidate { Key = "event/" + key, Kind = kind, ListingId = listingId, Text = text, Priority = priority, ChirperEligible = chirperEligible });
 
-        private MarketHeadline Enqueue(string id, string text)
+        internal void PublishResidentChatter(
+            string key,
+            string listingId,
+            string senderName,
+            Entity senderEntity,
+            string text,
+            int priority,
+            bool urgent = false)
         {
-            var headline = new MarketHeadline { Id = ++headlineId, Published = sampleNumber, ListingId = id, Text = text };
+            if (string.IsNullOrWhiteSpace(text)) return;
+            var candidate = new Candidate
+            {
+                Key = "chatter/" + key,
+                Kind = KindResident,
+                ListingId = listingId,
+                SenderName = senderName,
+                SenderEntity = senderEntity,
+                Text = text,
+                Priority = priority,
+                ChirperEligible = true,
+                Urgent = urgent
+            };
+            if (!pendingChatter.HasValue || priority > pendingChatter.Value.Priority)
+                pendingChatter = candidate;
+        }
+
+        private MarketHeadline Enqueue(string id, string text, int kind, string senderName, Entity senderEntity)
+        {
+            var headline = new MarketHeadline
+            {
+                Id = ++headlineId,
+                Published = sampleNumber,
+                Kind = kind,
+                ListingId = id,
+                SenderName = senderName,
+                SenderEntity = senderEntity,
+                Text = text
+            };
             if (headlines.Count >= HeadlineLimit) headlines.RemoveAt(0);
             headlines.Add(headline);
             return headline;
@@ -173,7 +254,7 @@ namespace CityStockMarket
         private static Candidate ForCompany(Listing listing, Sample before, Sample current, double priceMove, ValuationHint hint)
         {
             string name = listing.DisplayName;
-            var best = new Candidate { Key = listing.Id, ListingId = listing.Id, ChirperEligible = true };
+            var best = new Candidate { Key = listing.Id, Kind = KindFinance, ListingId = listing.Id, ChirperEligible = true };
             void Offer(string text, double priority)
             {
                 if (priority <= best.Priority) return;
@@ -234,7 +315,7 @@ namespace CityStockMarket
 
             const string key = "sector/rotation";
             if (strongest >= 0 && high >= .02 && high - low >= .035 && CanPublish(key, SectorCooldown))
-                candidates.Add(new Candidate { Key = key, Text = MarketText.Get($"板块轮动　{sectorNames[strongest]}板块领涨，上市股平均上涨 {Rate(high)}", $"Sector rotation · {sectorNamesEnglish[strongest]} led with a mean gain of {Rate(high)} among listings."),
+                candidates.Add(new Candidate { Key = key, Kind = KindFinance, Text = MarketText.Get($"板块轮动　{sectorNames[strongest]}板块领涨，上市股平均上涨 {Rate(high)}", $"Sector rotation · {sectorNamesEnglish[strongest]} led with a mean gain of {Rate(high)} among listings."),
                     Priority = 57 + Math.Min(24, (high - low) * 185), ChirperEligible = true });
         }
 

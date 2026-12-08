@@ -1,6 +1,6 @@
 # 城市股市 · CityStockMarket
 
-**《都市：天际线 II》经济模组** · v1.2.1
+**《都市：天际线 II》经济模组** · v1.3.0
 
 把本地品牌的经营变化带进交易所。划区扩建、调整税率或改善用工条件后，可以查看企业经营数据和参考估值的变化，也可以用投资账户交易股票。
 
@@ -8,10 +8,18 @@
 
 - **行情与个股**：按主营行业和细分资源筛选，按现价或周期涨跌排序。查看 K 线、估值依据和业务构成，或定位到地图上的营业点。仓储入口提供资源供需和仓储点统计。
 - **城市综指**：以经营体量和经营质量计算城市评分，展示近期走势、月度历史、板块景气和经营线索。
-- **交易与持仓**：支持快捷仓位、持仓成本和浮动盈亏。轻松和精英模式分别收取 0.15% 和 0.25% 的单边佣金，自定义模式可调。符合条件的盈利持仓可在跨月结算时获得分红，并在投资账户查看最近一次到账。
-- **国库划转与定向投资**：普通资金新档的投资账户从 ₡0 起步，可从市财政划入资金。可划回的现金可转回国库。无限资金档使用设置中的初始投资池。定向投资可向符合条件的亏损营业点拨款，并查看到账回执和后续经营观察。
-- **城市财经**：看板滚动播报业绩、行情和政策快讯。微谈同步是可选功能，同一播放集需启用 [Custom Chirps](https://mods.paradoxplaza.com/mods/121812/Windows)。
+- **交易与持仓**：支持现货快捷仓位、2 倍融资买入与借券做空，以及持仓成本和浮动盈亏。轻松模式保持 0.15% 单边佣金、估值评级与温和情绪；精英模式启用完整情绪周期、高息分红、0.50% 佣金、大单滑点与内幕监管问询；自定义模式可单独微调参数。符合条件的盈利持仓在跨月结算时获得分红。
+- **国库划转、定向投资与企业增发**：普通资金新档的投资账户从 ₡0 起步，可从市财政划入资金，可划回的现金可转回国库；无限资金档使用设置中的初始投资池。支持向亏损营业点定向投资，以及通过企业增发向品牌各营业点联合注资。
+- **居民资金池**：普通资金档可用，默认关闭。开启后按规则从符合条件的家庭抽取有限超额储蓄用于融资放贷，搬离家庭失去赎回权，停止募集且还清贷款后分批赎回。
+- **动态事件与城市财经**：监测全城市场情绪（支持动用市财政平准托市）、火灾/停电/断水经营冲击、错峰财报、空头逼空与市民热议。滚动动态支持展开历史抽屉，微谈同步需在同一播放集启用 [Custom Chirps](https://mods.paradoxplaza.com/mods/121812/Windows)。
 - **可调设置**：在游戏的「选项 → 城市股市」调整上市容量和准入规则、交易所与综指名称、涨跌配色、新闻和定向投资额度。
+
+## v1.3.0 更新日志
+
+- 新增 2 倍融资买入、借券做空、企业增发认购与居民资金池（普通资金档可用，居民资金池默认关闭）。
+- 新增全城市场情绪周期、市财政平准托市、火灾/停电/断水经营冲击、错峰财报、空头拥挤与逼空、动态新闻抽屉与市民热议。
+- 精英模式升级启用完整情绪周期、高息分红、大单滑点、税率缓释传导与内幕监管问询；轻松与自定义模式保持兼容。
+- 新增独立金融账本存档块，支持现有 v1.0–v1.2.1 存档无缝升级（升级前建议保留备份）。
 
 ## v1.2.1 更新日志
 
@@ -76,6 +84,13 @@ dotnet build .\CityStockMarket.csproj -c Release "-p:LocalModsPath=$($PWD.Path)\
 - Trade shares, follow the city index, and use municipal funds to support eligible businesses.
 - You can add the mod to an existing city. Before uninstalling, sell any tradable holdings and return eligible cash to the treasury in finite-money saves.
 - The in-game exchange and settings support English and Simplified Chinese.
+
+### v1.3.0 changelog
+
+- Added 2× margin trading, short selling, multi-branch company share issues, and an opt-in resident lending fund (finite-money saves).
+- Added citywide market sentiment cycles, treasury stabilization, fire/power/water disruptions, staggered earnings, short squeezes, an expandable feed drawer, and citizen chatter.
+- Upgraded Elite mode with full sentiment swings, higher dividends, order slippage, gradual tax repricing, and regulatory audits while keeping Relaxed and Custom modes compatible.
+- Stored the extended financial ledger in a dedicated save block for seamless upgrades from v1.0–v1.2.1 saves (keep a backup before upgrading).
 
 ### v1.2.1 changelog
 

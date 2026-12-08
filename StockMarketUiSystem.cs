@@ -66,7 +66,7 @@ namespace CityStockMarket
         private bool reliefOpen;
         private uint reliefSession;
         private (string Exchange, string Index, int View, string Locale) lastPresentation;
-        private (ValuationHint Hint, double Tax, double Volatility, decimal Dividends, int Commission, int Recovery)? lastRules;
+        private (ValuationHint Hint, double Tax, double Volatility, decimal Dividends, int Commission, int Recovery, bool Regulation, bool HighDividend)? lastRules;
         private (int Capacity, IpoThreshold Threshold, SelectionMode Mode) lastAdmission;
         private (int GlobalCap, int PerSeat, int CooldownHours, int MaxSlots) lastReliefSettings;
         private int lastReliefRequest;
@@ -106,6 +106,7 @@ namespace CityStockMarket
             AddBinding(openCompanyStock = new ValueBinding<string>(Group, "openCompanyStock", string.Empty));
             AddBinding(settingsPending = new ValueBinding<bool>(Group, "settingsPending", false));
             AddBinding(new TriggerBinding<string>(Group, "openSelectedCompanyStock", OnOpenSelectedCompanyStock));
+            BindChaos();
             AddBinding(snapshot = BindJson("snapshot", ReadSnapshot));
             AddBinding(chart = BindJson("chart", ReadChart));
             AddBinding(indexChart = BindJson("indexChart", ReadIndexChart));
@@ -185,6 +186,7 @@ namespace CityStockMarket
 
         private void OnRenameListing(string id, string alias)
         {
+            if (!market.ChaosAvailable) return;
             if (market.Book.TrySetAlias(id, alias))
                 snapshot.Update();
         }
@@ -216,6 +218,7 @@ namespace CityStockMarket
 
         protected override void OnUpdate()
         {
+            if (chaosAvailable.value != market.ChaosAvailable) chaosAvailable.Update(market.ChaosAvailable);
             UpdateSelectedCompanyStock();
             settingsPending.Update(!market.Settings.Matches(Mod.ReadMarketSettings()));
             redUp.Update(Mod.RedUp);
@@ -334,7 +337,10 @@ namespace CityStockMarket
             headlines = market.News.Headlines.Select(headline => new
             {
                 id = headline.Id,
+                kind = headline.Kind,
+                age = market.News.SampleAge(headline),
                 listingId = headline.ListingId ?? string.Empty,
+                sender = headline.SenderName ?? string.Empty,
                 text = headline.Text
             })
         };
@@ -430,6 +436,7 @@ namespace CityStockMarket
 
         private void OnManageListing(string id, int ticker, bool restore, int request)
         {
+            if (!market.ChaosAvailable) return;
             string receipt = market.ManageListing(id, ticker, restore);
             snapshot.Update();
             overview.Update();
@@ -441,6 +448,7 @@ namespace CityStockMarket
 
         private void OnApproveIpo(string id, int suggested, int issuePrice, string order)
         {
+            if (!market.ChaosAvailable) return;
             int separator = order?.IndexOf('|') ?? -1;
             if (separator <= 0 || !int.TryParse(order.Substring(0, separator), out int request)) return;
             string receipt = market.ApproveIpo(id, suggested, issuePrice, order.Substring(separator + 1));
@@ -451,6 +459,7 @@ namespace CityStockMarket
 
         private void OnLiquidateHalted(string id, int shares, int quotedPrice, string order)
         {
+            if (!market.ChaosAvailable) return;
             if (!TryReadOrder(order, true, out _, out int commission, out int recovery)) return;
 
             var rules = market.Settings.Rules;
@@ -463,14 +472,16 @@ namespace CityStockMarket
 
         private void OnTrade(string id, int quantity, int quotedPrice, string order)
         {
+            if (!market.ChaosAvailable) return;
             if (!TryReadOrder(order, false, out char action, out int commission, out _)) return;
 
             var rules = market.Settings.Rules;
             string receipt = rules.MatchesTrade(commission)
-                ? market.Book.Trade(id, quantity, quotedPrice, action == 'B', commission)
+                ? market.ExecuteSpotTrade(id, quantity, quotedPrice, action == 'B', commission)
                 : MarketText.Get("交易规则已变化，请核对最新金额后再确认。", "Trading rules changed. Review the updated amount before confirming.");
             Mod.Log.Info($"交易回执 {order} {receipt}");
             orderStatus.Update(order + "|" + receipt);
+            news.Update();
             snapshot.Update();
             if (reliefOpen) reliefOffer.Update();
         }
@@ -491,6 +502,7 @@ namespace CityStockMarket
 
         private void OnTreasuryTransfer(int amount, bool deposit, int request)
         {
+            if (!market.ChaosAvailable) return;
             if (ResetReliefSession()) reliefStatus.Update(string.Empty);
             if (request <= lastTreasuryRequest) return;
             lastTreasuryRequest = request;
@@ -526,6 +538,7 @@ namespace CityStockMarket
 
         private void OnPayRelief(string id, int amount, bool fromTreasury, int request)
         {
+            if (!market.ChaosAvailable) return;
             if (request <= lastReliefRequest) return;
             lastReliefRequest = request;
             string receipt = reliefSession == market.ReliefSession && reliefOpen && id == reliefId
@@ -541,6 +554,7 @@ namespace CityStockMarket
         {
             var rules = market.Settings.Rules;
             var dividendMultiplier = market.EffectiveDividendMultiplier;
+            var highDividendScale = market.EffectiveHighDividendScale;
             return new
             {
                 cash = market.Book.Cash,
@@ -549,17 +563,22 @@ namespace CityStockMarket
                 liquidationRecoveryPercent = rules.RecoveryPercent,
                 valuationHint = (int)rules.Hint,
                 hardListingLimit = MarketBook.ListingLimit,
-                orderLimit = MarketBook.OrderLimit,
+                orderLimit = market.CurrentStageRules.SpotOrderLimit,
                 positionLimit = MarketBook.PositionLimit,
                 aliasLimit = MarketBook.AliasLimit,
                 dividendsEnabled = market.Settings.DividendsEnabled,
+                regulationEnabled = market.IsRegulationActive,
+                sentiment = market.ReadSentiment(),
+                regulatory = market.ReadRegulatory(),
                 dividend = market.LastDividend is { } dividend ? new
                 {
                     month = dividend.Month, stocks = dividend.PaidStocks, eligible = dividend.EligibleStocks,
                     amount = dividend.PaidCents, cashLimited = dividend.CashLimited
                 } : null,
                 treasury = ReadTreasury(),
-                listings = market.Book.Listings.Select(listing => ReadListing(listing, rules.Hint, dividendMultiplier, market.Settings.DividendsEnabled))
+                finance = market.ReadChaos(),
+                listings = market.Book.Listings.Select(listing => ReadListing(
+                    listing, rules.Hint, dividendMultiplier, highDividendScale, market.Settings.DividendsEnabled, market.SamplesUntilEarnings(listing.Ticker)))
             };
         }
 
@@ -755,7 +774,7 @@ namespace CityStockMarket
             };
         }
 
-        private static object ReadListing(Listing listing, ValuationHint hint, decimal dividendMultiplier, bool dividendsEnabled) => new
+        private static object ReadListing(Listing listing, ValuationHint hint, decimal dividendMultiplier, bool highDividendScale, bool dividendsEnabled, int samplesUntilEarnings) => new
         {
             id = listing.Id,
             name = listing.DisplayName,
@@ -771,7 +790,7 @@ namespace CityStockMarket
             capacity = listing.Capacity,
             profit = listing.Profit,
             reports = listing.ReportingLocations,
-            monthlyDividendRate = dividendsEnabled ? (decimal?)(100m * MarketBook.MonthlyDividendRate(listing, dividendMultiplier)) : null,
+            monthlyDividendRate = dividendsEnabled ? (decimal?)(100m * MarketBook.MonthlyDividendRate(listing, dividendMultiplier, highDividendScale)) : null,
             active = listing.Active,
             status = (int)listing.Status,
             delistingWarning = listing.HasDelistingWarning,
@@ -785,6 +804,13 @@ namespace CityStockMarket
             valuationBand = hint == ValuationHint.Band && listing.Active && listing.FairPrice > 0 ? (int?)MarketRules.ValuationBand(listing.Price, listing.FairPrice) : null,
             operatingMargin = listing.ReportingLocations > 0 && listing.Income > 0 ? (double?)StockValuation.ProfitMargin(listing.Profit, listing.Income) : null,
             income = hint == ValuationHint.None && listing.ReportingLocations > 0 ? (long?)listing.Income : null,
+            shockKind = listing.ShockKind,
+            shockPct = Math.Abs(listing.ActiveShock) >= 0.005 ? (double?)Math.Round(listing.ActiveShock * 100.0, 1) : null,
+            earningsSurprise = listing.EarningsReportCount > 0 ? (double?)Math.Round(listing.LastEarningsSurprise * 100.0, 1) : null,
+            shortCrowding = Math.Round(listing.ShortCrowding * 100.0, 0),
+            squeezing = listing.SqueezeTicks > 0,
+            orderPressure = listing.RecentOrderPressure,
+            samplesUntilEarnings,
             valuation = ReadValuation(listing.Valuation, hint)
         };
 

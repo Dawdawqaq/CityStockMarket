@@ -60,7 +60,7 @@ namespace CityStockMarket
                 margin, taxRate, taxMultiplier - 1);
         }
 
-        internal static int LimitPrice(double price) => (int)Math.Round(Clamp(price, MarketBook.MinPrice, MarketBook.MaxPrice));
+        internal static int LimitPrice(double price) => (int)Math.Round(Clamp(price, ChaosDynamics.MinPrice, ChaosDynamics.MaxPrice));
 
         internal static double ProfitMargin(long profit, long income) => income > 0 ? Clamp((double)profit / income, -1, 1) : 0;
 

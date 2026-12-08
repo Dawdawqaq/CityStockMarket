@@ -109,6 +109,32 @@ namespace CityStockMarket
         internal int HaltedSamples { get; private set; }
         internal HaltReview Review { get; private set; }
         private bool zeroLocationsConfirmed;
+        internal double EffectiveTaxRate;
+        internal bool TaxRateInitialized;
+        internal double ActiveShock;
+        internal double PendingJump;
+        internal int ShockKind;
+        internal double LastEarningsSurprise;
+        internal int EarningsReportCount;
+        internal double ExpectedMargin;
+        internal double ExpectedWorkers;
+        internal bool ExpectationsInitialized;
+        internal int LastBurningLocations;
+        internal int LastPowerOutLocations;
+        internal int LastWaterOutLocations;
+        internal int CurrentBurningLocations;
+        internal int CurrentPowerOutLocations;
+        internal int CurrentWaterOutLocations;
+        internal double LastObservedTaxRate;
+        internal double CurrentObservedTaxRate;
+        internal bool HasObservedTaxSample;
+        internal int LastDisruptionEventSample;
+        internal double ShortCrowding;
+        internal int SqueezeTicks;
+        internal int LastSamplePrice;
+        internal int RiseStreak;
+        internal int LastFireSample = -100;
+        internal long RecentOrderPressure;
         internal bool HasDelistingWarning => Status == ListingStatus.Halted && HaltedSamples >= MarketBook.WarningSamples;
         internal bool ExemptFromActiveSlots => HasDelistingWarning && HaltedSamples >= MarketBook.DelistSamples && Shares > 0;
         internal readonly List<PriceBar> History = new List<PriceBar>(MarketBook.HistoryLimit);
@@ -121,6 +147,32 @@ namespace CityStockMarket
             ObserveHalt(HaltReview.AwaitingSample);
             missingProfitSamples = 0;
             Valuation = null;
+            EffectiveTaxRate = 0;
+            TaxRateInitialized = false;
+            ActiveShock = 0;
+            PendingJump = 0;
+            ShockKind = 0;
+            LastEarningsSurprise = 0;
+            EarningsReportCount = 0;
+            ExpectedMargin = 0;
+            ExpectedWorkers = 0;
+            ExpectationsInitialized = false;
+            LastBurningLocations = 0;
+            LastPowerOutLocations = 0;
+            LastWaterOutLocations = 0;
+            CurrentBurningLocations = 0;
+            CurrentPowerOutLocations = 0;
+            CurrentWaterOutLocations = 0;
+            LastObservedTaxRate = 0;
+            CurrentObservedTaxRate = 0;
+            HasObservedTaxSample = false;
+            LastDisruptionEventSample = 0;
+            ShortCrowding = 0;
+            SqueezeTicks = 0;
+            LastSamplePrice = 0;
+            RiseStreak = 0;
+            LastFireSample = -100;
+            RecentOrderPressure = 0;
         }
 
         internal void ObserveHalt(HaltReview review)
@@ -207,12 +259,11 @@ namespace CityStockMarket
         internal const int DelistSamples = 64;
         internal const int HistoryLimit = 48;
         internal const int QuotesPerBar = 4;
-        internal const int MinPrice = 500;
-        internal const int MaxPrice = 100000;
+        internal const int MinPrice = ChaosDynamics.MinPrice;
+        internal const int MaxPrice = ChaosDynamics.MaxPrice;
         internal const int OrderLimit = 10000;
         internal const int PositionLimit = 1000000;
         internal const int MaxCommissionBasisPoints = 50;
-        private const int BasisPointScale = 10_000;
         internal const int DefaultSandboxPool = 100_000;
         internal const int MaxSandboxPool = 10_000_000;
         internal const long CashLimit = 200_000_000_000L;
@@ -281,11 +332,12 @@ namespace CityStockMarket
 
         internal void CommitTransfer(long cash) => Cash = cash;
 
-        internal static decimal MonthlyDividendRate(Listing listing, decimal multiplier) =>
-            listing.Active && listing.ReportingLocations > 0 && listing.Profit > 0 && listing.Income > 0
-                ? multiplier * (.0005m + .0020m * Math.Min(listing.Profit / (decimal)listing.Income / .40m, 1m)) : 0m;
+        internal static decimal MonthlyDividendRate(Listing listing, decimal multiplier, bool highDividendScale = false) =>
+            highDividendScale
+                ? ChaosDynamics.MonthlyDividendRate(listing.Active, listing.ReportingLocations, listing.Profit, listing.Income, multiplier)
+                : ChaosDynamics.StandardMonthlyDividendRate(listing.Active, listing.ReportingLocations, listing.Profit, listing.Income, multiplier);
 
-        internal DividendSettlement PayMonthlyDividends(int month, decimal multiplier)
+        internal DividendSettlement PayMonthlyDividends(int month, decimal multiplier, bool highDividendScale = false)
         {
             long room = Math.Max(0, CashLimit - Cash);
             long paid = 0;
@@ -295,7 +347,7 @@ namespace CityStockMarket
             foreach (Listing listing in Listings)
             {
                 if (listing.Shares <= 0) continue;
-                decimal rate = MonthlyDividendRate(listing, multiplier);
+                decimal rate = MonthlyDividendRate(listing, multiplier, highDividendScale);
                 if (rate <= 0) continue;
                 eligibleStocks++;
                 long payout = (long)decimal.Floor(listing.Price * rate) * listing.Shares;
@@ -339,7 +391,7 @@ namespace CityStockMarket
             return true;
         }
 
-        internal string Trade(string id, int quantity, int quotedPrice, bool buy, int commissionBps)
+        internal string Trade(string id, int quantity, int quotedPrice, bool buy, int commissionBps, int orderLimit = OrderLimit, int? executionPriceOverride = null)
         {
             Listing listing = Listings.Find(item => item.Id == id);
             if (listing == null || !listing.Active)
@@ -352,10 +404,13 @@ namespace CityStockMarket
                 };
             if (listing.Price != quotedPrice)
                 return MarketText.Get("报价已更新，请核对价格后重新下单。", "The quote changed. Review the new price and try again.");
-            if (quantity < 1 || quantity > OrderLimit)
-                return MarketText.Get("请输入 1 至 10,000 股。", "Enter 1 to 10,000 shares.");
+            if (quantity < 1 || quantity > orderLimit)
+                return MarketText.Get($"请输入 1 至 {orderLimit:N0} 股。", $"Enter 1 to {orderLimit:N0} shares.");
 
-            long value = (long)quantity * listing.Price;
+            int fillPrice = executionPriceOverride.HasValue
+                ? Math.Max(MinPrice, Math.Min(MaxPrice, executionPriceOverride.Value))
+                : listing.Price;
+            long value = (long)quantity * fillPrice;
             long commission = CommissionFor(value, commissionBps);
             if (buy)
             {
@@ -381,7 +436,12 @@ namespace CityStockMarket
                 TrimProtectedPrincipal();
             }
 
-            return MarketText.Get($"{(buy ? "已买入" : "已卖出")} {listing.DisplayName} {quantity:N0} 股 · 佣金 ₡{commission / 100m:N2}", $"{(buy ? "Bought" : "Sold")} {quantity:N0} shares of {listing.DisplayName} · Fee ₡{commission / 100m:N2}");
+            string fillSuffix = fillPrice != listing.Price
+                ? MarketText.Get($" · 含滑点均价 ₡{fillPrice / 100m:N2}", $" · Fill ₡{fillPrice / 100m:N2}")
+                : string.Empty;
+            return MarketText.Get(
+                $"{(buy ? "已买入" : "已卖出")} {listing.DisplayName} {quantity:N0} 股{fillSuffix} · 佣金 ₡{commission / 100m:N2}",
+                $"{(buy ? "Bought" : "Sold")} {quantity:N0} shares of {listing.DisplayName}{fillSuffix} · Fee ₡{commission / 100m:N2}");
         }
 
         internal string LiquidateHalted(string id, int shares, int quotedPrice, int recoveryPercent, int commissionBps, out Listing closed)
@@ -411,7 +471,7 @@ namespace CityStockMarket
 
         // 以整比分金额计算，每次成交独立四舍五入到分。
         internal static long CommissionFor(long value, int commissionBps) =>
-            (value * commissionBps + BasisPointScale / 2) / BasisPointScale;
+            ChaosDynamics.CommissionFor(value, commissionBps);
 
         private void TrimProtectedPrincipal()
         {
@@ -519,7 +579,7 @@ namespace CityStockMarket
                     if (version >= 4)
                     {
                         reader.Read(out listing.QuoteVelocity);
-                        if (double.IsNaN(listing.QuoteVelocity) || Math.Abs(listing.QuoteVelocity) > QuotePricing.MaxMove)
+                        if (double.IsNaN(listing.QuoteVelocity) || Math.Abs(listing.QuoteVelocity) > QuotePricing.JumpMaxMove)
                             throw new InvalidOperationException("股市存档中的报价速度无效。");
                     }
                     if (version >= 5)

@@ -1,6 +1,7 @@
 import React, { ReactNode, useEffect, useState } from "react";
 import { bindValue, trigger, useValue } from "cs2/api";
 import { bindJsonValue, useJsonValue } from "./jsonBinding";
+import { ShareIssuePanel, type FinanceState } from "./ChaosPanel";
 import { ReliefPanel } from "./ReliefPanel";
 import { useMarketText } from "./i18n";
 import { compareSortValues, SortHeader, SortDirection } from "./SortHeader";
@@ -10,6 +11,7 @@ interface ManagedListing {
     name: string;
     ticker: number;
     sector: number;
+    price: number;
     locations: number;
     workers: number;
     shares: number;
@@ -26,13 +28,16 @@ let sequence = 0;
 
 interface Props {
     initialListingId: string;
+    initialView?: "listed" | "ipo" | "suspended";
     listings: ManagedListing[];
     sectors: { name: string; color: string }[];
     automatic: boolean;
     ipo: ReactNode;
+    finance?: FinanceState;
     formatCount: (value: number) => string;
     formatCash: (value: number) => string;
-    openHolding: (id: string) => void;
+    formatPrice: (cents: number) => string;
+    openHolding: (id: string, risk?: boolean) => void;
     openMarket: (id: string) => void;
 }
 
@@ -44,11 +49,11 @@ function isManagedListing(row: SuspendedBrand | ManagedListing): row is ManagedL
     return "ticker" in row;
 }
 
-export function CompanyManagement({ initialListingId, listings, sectors, automatic, ipo, formatCount, formatCash, openHolding, openMarket }: Props) {
+export function CompanyManagement({ initialListingId, initialView, listings, sectors, automatic, ipo, finance, formatCount, formatCash, formatPrice, openHolding, openMarket }: Props) {
     const t = useMarketText();
     const suspended = useJsonValue(suspendedBinding);
     const receipt = useValue(statusBinding);
-    const [view, setView] = useState<"listed" | "ipo" | "suspended">("listed");
+    const [view, setView] = useState<"listed" | "ipo" | "suspended">(() => initialView ?? (listings.length === 0 && !automatic ? "ipo" : "listed"));
     const [id, select] = useState(initialListingId);
     const [query, setQuery] = useState("");
     const [sort, setSort] = useState<{ field: "workers" | "locations" | "margin"; direction: SortDirection }>({ field: "workers", direction: "descending" });
@@ -95,6 +100,10 @@ export function CompanyManagement({ initialListingId, listings, sectors, automat
     }
 
     const currentMargin = company ? margin(company) : null;
+    const riskPosition = company && finance?.ready && finance.finite
+        ? finance.positions.find(position => position.ticker === company.ticker)
+        : undefined;
+    const hasAnyPosition = company ? company.shares > 0 || Boolean(riskPosition) : false;
     return <section className="csm-management">
         <nav className="csm-management-nav" aria-label={t("企业管理", "Company management")}>
             <div className="csm-segmented">
@@ -150,14 +159,16 @@ export function CompanyManagement({ initialListingId, listings, sectors, automat
                             <strong>{`${formatCount(company.locations)} / ${formatCount(company.workers)}`}</strong></div>
                         <div className="csm-treasury-metric"><span>{t("利润率", "Profit margin")}</span>
                             <strong>{currentMargin == null ? "—" : `${currentMargin.toFixed(1)}%`}</strong></div>
-                        <div className="csm-treasury-metric"><span>{t("我的持仓", "My position")}</span><strong>{t("{0} 股", "{0} shares", formatCount(company.shares))}</strong></div>
+                        <div className="csm-treasury-metric"><span>{t("我的持仓", "My position")}</span><strong>{t("{0} 股", "{0} shares", formatCount(company.shares))}</strong>
+                            {riskPosition && <small>{riskPosition.isShort ? t("做空 {0} 股", "Short {0} shares", formatCount(riskPosition.shares)) : t("2×融资 {0} 股", "2× Margin {0} shares", formatCount(riskPosition.shares))}</small>}</div>
                     </div>
                     <ReliefPanel key={company.id} listingId={company.id} format={formatCash} />
+                    <ShareIssuePanel key={`issue-${company.id}`} listing={company} state={finance} formatMoney={formatPrice} />
                     <div className="csm-management-action csm-surface">
                         <strong>{t("主动退市", "Voluntary delisting")}</strong>
-                        {company.shares > 0 ? <>
-                            <p>{t("请先处理全部持仓。停牌股票须等待恢复交易或满足清算条件。", "Close the position first. For halted shares, wait for trading to resume or for liquidation eligibility.")}</p>
-                            <button className="csm-button csm-ghost csm-ghost-outlined" type="button" onClick={() => openHolding(company.id)}>{company.active ? t("前往持仓处理", "Manage position") : t("查看停牌持仓", "Review halted position")}</button>
+                        {hasAnyPosition ? <>
+                            <p>{t("请先处理全部现货、融资或做空持仓。停牌股票须等待恢复交易或满足清算条件。", "Close all spot, margin, or short positions first. Halted shares must wait for trading to resume or liquidation eligibility.")}</p>
+                            <button className="csm-button csm-ghost csm-ghost-outlined" type="button" onClick={() => openHolding(company.id, Boolean(riskPosition) && company.shares === 0)}>{company.active ? t("前往持仓处理", "Manage position") : t("查看停牌持仓", "Review halted position")}</button>
                         </> : confirm?.id === company.id && confirm.ticker === company.ticker ? <>
                             <p data-tone="warning">{t("退市会清除个股行情历史并暂停该品牌的上市资格。企业继续在城内经营。", "Delisting clears its stock history and blocks relisting. The business continues operating in the city.")}</p>
                             <p>{automatic ? t("自动补位在下一轮采样发生，仍受容量和板块配额限制。", "Automatic admission resumes next sample, subject to seat and sector limits.")

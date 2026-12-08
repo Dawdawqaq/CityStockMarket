@@ -6,6 +6,8 @@ namespace CityStockMarket
     {
         internal string LiquidateHalted(string id, int shares, int quotedPrice, MarketRules rules)
         {
+            if (listedById.TryGetValue(id, out Listing riskListing) && HasRiskPosition(riskListing))
+                return MarketText.Get("请先在「持仓」页结清融资或做空仓位。", "Close the margin or short position on the Portfolio tab first.");
             string receipt = Book.LiquidateHalted(id, shares, quotedPrice, rules.RecoveryPercent, rules.CommissionBps, out Listing listing);
             if (listing == null) return receipt;
 
@@ -34,7 +36,7 @@ namespace CityStockMarket
                 return MarketText.Get("等待本市第一轮经营采样，再确认退市。", "Wait for the first business sample before delisting.");
             if (!listedById.TryGetValue(id, out Listing listing) || listing.Ticker != ticker)
                 return MarketText.Get("挂牌已变化，请刷新后重新确认。", "The listing changed. Check it again before confirming.");
-            if (listing.Shares != 0)
+            if (listing.Shares != 0 || HasRiskPosition(listing))
                 return MarketText.Get("请先处理全部持仓，再申请退市。", "Close the entire position before delisting.");
             if (id.Length > DelistingSaveSystem.TextLimit || delistingSave.Suspended.Count >= DelistingSaveSystem.EntryLimit)
                 return MarketText.Get("无法保存该企业的退市记录。", "The exchange could not store this delisting record.");

@@ -25,7 +25,8 @@ namespace CityStockMarket
         internal static MarketRules Rules => MarketRules.Resolve(settings?.MarketPreset ?? MarketPreset.Relaxed,
             settings?.CustomValuationHint ?? ValuationHint.Band, settings?.CustomTaxSensitivity ?? 100,
             settings?.CustomVolatility ?? 100, settings?.CustomDividendMultiplier ?? 100,
-            settings?.CustomCommissionBps ?? 15, settings?.CustomLiquidationRecovery ?? 80);
+            settings?.CustomCommissionBps ?? 15, settings?.CustomLiquidationRecovery ?? 80,
+            settings?.CustomMarketRegulation ?? false);
         internal static MarketSettingsSnapshot ReadMarketSettings() => new MarketSettingsSnapshot(Rules,
             (ListingTarget, IpoThreshold, SelectionMode),
             (DirectedInvestmentGlobalCap, DirectedInvestmentPerSeat, DirectedInvestmentCooldownHours, DirectedInvestmentMaxSlots),

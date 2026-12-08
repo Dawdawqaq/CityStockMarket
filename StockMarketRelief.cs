@@ -71,7 +71,7 @@ namespace CityStockMarket
                     currentSamples++;
                     if (sample.m_Profit >= 0) continue;
                     lossSamples++;
-                    if (TryReadCompanyCash(recipient.Company, true, out _, out int moneyIndex, out _))
+                    if (TryReadWalletCash(recipient.Company, true, out _, out int moneyIndex, out _))
                     {
                         if (Mod.BenchmarkMode == "calibration" && moneyIndex < 0)
                             Mod.Log.Info($"定向投资资格 品牌={id} 企业={recipient.Company.Index} 原版现金条目缺失，按余额 0 处理。");
@@ -100,7 +100,7 @@ namespace CityStockMarket
             if (open && reason.Length == 0)
             {
                 if (!CanPayAt(recipient.Property) || !CanPayCompany(recipient) ||
-                    !TryReadCompanyCash(recipient.Company, true, out _, out _, out int cash))
+                    !TryReadWalletCash(recipient.Company, true, out _, out _, out int cash))
                     reason = MarketText.Get("没有仍在运营且有有效亏损样本的营业点。", "No operating location has a valid loss sample.");
                 else
                 {
@@ -137,7 +137,7 @@ namespace CityStockMarket
             int limit = Settings.Funding.GlobalCap;
             if (requested <= 0 || requested > limit) return MarketText.Get($"请输入 1 至 {limit:N0} 的整元金额。", $"Enter a whole amount between 1 and {limit:N0}.");
             if (!CanPayAt(recipient.Property) || !CanPayCompany(recipient) ||
-                !TryReadCompanyCash(recipient.Company, false, out var wallet, out int index, out int companyCash))
+                !TryReadWalletCash(recipient.Company, false, out var wallet, out int index, out int companyCash))
                 return MarketText.Get("原受助营业点已不符合条件，请关闭定向投资面板后重新查看。", "The selected recipient is no longer eligible. Close and reopen the funding panel.");
 
             var size = ReadReliefWorkforce(recipient.Company);
@@ -168,9 +168,7 @@ namespace CityStockMarket
                     EntityManager.SetComponentData(citySystem.City, updated);
                     treasuryDebited = true;
                 }
-                var credit = new Resources { m_Resource = Resource.Money, m_Amount = receipt.After };
-                if (index < 0) wallet.Add(credit);
-                else wallet[index] = credit;
+                WriteWallet(wallet, index, receipt.After);
                 if (!fromTreasury) Book.CommitTransfer(Book.Cash - 100L * payment);
             }
             catch (Exception exception)
@@ -182,6 +180,7 @@ namespace CityStockMarket
 
             relief.Record(listing.Ticker, frame, Settings.Funding.CooldownHours);
             reliefReceipts[id] = receipt;
+            RecordPolicySentimentBoost(2.2, 1.5);
             if (Mod.ShowNewsTicker)
                 News.PublishPolicy(id, fromTreasury
                     ? MarketText.Get($"政策快讯　市政府批准动用市财政向 {listing.DisplayName} 定向投资 ₡{payment:N0}", $"City policy · The treasury funded {listing.DisplayName} with ₡{payment:N0}.")
@@ -219,7 +218,7 @@ namespace CityStockMarket
         private bool CanPayCompany(ReliefRecipient recipient) => IsOperating(recipient) &&
             EntityManager.TryGetComponent(recipient.Company, out CompanyStatisticData sample) && sample.m_Income > 0 && sample.m_Profit < 0;
 
-        private bool TryReadCompanyCash(Entity company, bool readOnly, out DynamicBuffer<Resources> wallet, out int index, out int cash)
+        private bool TryReadWalletCash(Entity company, bool readOnly, out DynamicBuffer<Resources> wallet, out int index, out int cash)
         {
             index = -1;
             cash = 0;
@@ -251,6 +250,8 @@ namespace CityStockMarket
                 if (receipt.TurnaroundReported || !(receipt.Baseline.Profit < 0) || !listedById.TryGetValue(entry.Key, out Listing listing) ||
                     listing.ReportingLocations <= 0 || listing.Profit <= 0) continue;
                 receipt.TurnaroundReported = true;
+                turnaroundChatterBrand = listing.DisplayName;
+                RecordPolicySentimentBoost(1.8);
                 News.PublishEvent("turnaround/" + entry.Key, entry.Key,
                     MarketText.Get($"经营转正　{listing.DisplayName} 最新采样录得正利润 ₡{listing.Profit:N0}（拨款前最近有效品牌利润为负）", $"Return to profitability · {listing.DisplayName} recorded ₡{listing.Profit:N0} in profit. Its last valid pre-funding sample showed a loss."), 96, true);
             }
@@ -260,7 +261,7 @@ namespace CityStockMarket
         {
             if (!reliefReceipts.TryGetValue(id, out ReliefReceipt receipt)) return null;
             bool operating = IsOperating(receipt.Recipient) && CanPayAt(receipt.Recipient.Property);
-            int? currentCash = operating && TryReadCompanyCash(receipt.Recipient.Company, true, out _, out _, out int cash) ? (int?)cash : null;
+            int? currentCash = operating && TryReadWalletCash(receipt.Recipient.Company, true, out _, out _, out int cash) ? (int?)cash : null;
             var current = listedById.TryGetValue(id, out Listing listing) ? ReadBrandOperations(listing) : default;
             return new
             {

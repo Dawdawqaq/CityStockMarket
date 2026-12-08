@@ -4,6 +4,7 @@ using Game.Buildings;
 using Game.Common;
 using Game.Companies;
 using Game.Economy;
+using Game.Events;
 using Game.Prefabs;
 using Game.Simulation;
 using Game.Tools;
@@ -45,6 +46,9 @@ namespace CityStockMarket
         internal long Income;
         internal int ReportingLocations;
         internal long TaxRateTotal;
+        internal int BurningLocations;
+        internal int PowerOutLocations;
+        internal int WaterOutLocations;
     }
 
     internal readonly struct BranchKey : IEquatable<BranchKey>
@@ -87,6 +91,9 @@ namespace CityStockMarket
         [ReadOnly] internal ComponentLookup<Temp> TemporaryBuildings;
         [ReadOnly] internal ComponentLookup<Abandoned> AbandonedBuildings;
         [ReadOnly] internal ComponentLookup<Destroyed> DestroyedBuildings;
+        [ReadOnly] internal ComponentLookup<OnFire> Fires;
+        [ReadOnly] internal ComponentLookup<ElectricityConsumer> Electricity;
+        [ReadOnly] internal ComponentLookup<WaterConsumer> Water;
         [ReadOnly] internal NativeArray<int> TaxRates;
         internal NativeParallelHashSet<Entity> ActiveBrands;
         internal NativeParallelHashMap<Entity, BrandStatistics> Brands;
@@ -149,6 +156,16 @@ namespace CityStockMarket
                 aggregate.Workers += workers;
                 aggregate.Capacity += workplaces[index].m_MaxWorkers;
                 aggregate.TaxRateTotal += GetTaxRate(locationSector, resource);
+                if (Fires.HasComponent(property))
+                    aggregate.BurningLocations++;
+                if (Electricity.TryGetComponent(property, out var elec) && elec.m_WantedConsumption > 0 &&
+                    (elec.m_Flags & (ElectricityConsumerFlags.NoElectricityWarning | ElectricityConsumerFlags.BottleneckWarning)) != 0)
+                    aggregate.PowerOutLocations++;
+                if (Water.TryGetComponent(property, out var water) && water.m_WantedConsumption > 0 &&
+                    (!water.waterConnected || !water.sewageConnected ||
+                     (water.m_FulfilledFresh < water.m_WantedConsumption && water.m_FreshCooldownCounter >= 4) ||
+                     (water.m_FulfilledSewage < water.m_WantedConsumption && water.m_SewageCooldownCounter >= 4)))
+                    aggregate.WaterOutLocations++;
                 if (statistics.IsCreated && statistics[index].m_Income > 0)
                 {
                     aggregate.Income += statistics[index].m_Income;

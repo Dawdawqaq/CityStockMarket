@@ -7,6 +7,7 @@ using Game.City;
 using Game.Common;
 using Game.Companies;
 using Game.Economy;
+using Game.Events;
 using Game.Prefabs;
 using Game.SceneFlow;
 using Game.Simulation;
@@ -53,9 +54,15 @@ namespace CityStockMarket
         private int sampleMonth;
         internal MarketSettingsSnapshot Settings { get; private set; }
         private decimal monthDividendCap;
+        private bool monthHighDividendScale;
         internal decimal EffectiveDividendMultiplier => Math.Min(monthDividendCap, Settings.Rules.DividendMultiplier);
+        internal bool EffectiveHighDividendScale => monthHighDividendScale && Settings.Rules.HighDividendScale;
 
-        private void ObserveRules(MarketRules rules) => monthDividendCap = Math.Min(monthDividendCap, rules.DividendMultiplier);
+        private void ObserveRules(MarketRules rules)
+        {
+            monthDividendCap = Math.Min(monthDividendCap, rules.DividendMultiplier);
+            monthHighDividendScale = monthHighDividendScale && rules.HighDividendScale;
+        }
         private uint lastQuoteFrame;
         private readonly Dictionary<string, MarketCandidate> candidates = new Dictionary<string, MarketCandidate>(256);
         private readonly Dictionary<Entity, string> candidateIds = new Dictionary<Entity, string>(256);
@@ -101,7 +108,19 @@ namespace CityStockMarket
         internal long TotalIncome { get; private set; }
         internal long TotalProfit { get; private set; }
         internal int TotalReportingLocations { get; private set; }
-        internal int MarketStage => !History.HasBaseline ? 0 : Book.Listings.Count < 25 || TotalWorkers < 3_000 ? 1 : 2;
+        internal int CityPopulation
+        {
+            get
+            {
+                Entity city = citySystem.City;
+                return cityReady && city != Entity.Null && EntityManager.HasComponent<Population>(city)
+                    ? EntityManager.GetComponentData<Population>(city).m_Population
+                    : 0;
+            }
+        }
+        internal ChaosStageRules CurrentStageRules =>
+            ChaosDynamics.StageFor(History.HasBaseline, CityPopulation, TotalWorkers, Book.Listings.Count);
+        internal int MarketStage => CurrentStageRules.Stage;
         internal DividendSettlement? LastDividend { get; private set; }
 
         public override int GetUpdateInterval(SystemUpdatePhase phase) => 128;
@@ -118,6 +137,7 @@ namespace CityStockMarket
             names = World.GetOrCreateSystemManaged<NameSystem>();
             History = World.GetOrCreateSystemManaged<MarketHistorySaveSystem>().History;
             delistingSave = World.GetOrCreateSystemManaged<DelistingSaveSystem>();
+            chaosSave = World.GetOrCreateSystemManaged<ChaosSaveSystem>();
             historyClock = GetEntityQuery(ComponentType.ReadOnly<TimeData>());
             historyTimeSettings = GetEntityQuery(ComponentType.ReadOnly<TimeSettingsData>());
             if (Mod.BenchmarkMode == "calibration")
@@ -137,6 +157,7 @@ namespace CityStockMarket
                 None = new[] { ComponentType.ReadOnly<Deleted>(), ComponentType.ReadOnly<Temp>() }
             });
             Settings = Mod.ReadMarketSettings();
+            CreateChaosQueries();
             results = new NativeParallelHashMap<Entity, BrandStatistics>(512, Allocator.Persistent);
             activeBrands = new NativeParallelHashSet<Entity>(512, Allocator.Persistent);
             productResults = new NativeParallelHashMap<BrandIndustryKey, IndustryActivity>(512, Allocator.Persistent);
@@ -150,6 +171,7 @@ namespace CityStockMarket
             LastDividend = null;
             Settings = Mod.ReadMarketSettings();
             monthDividendCap = Settings.Rules.DividendMultiplier;
+            monthHighDividendScale = Settings.Rules.HighDividendScale;
             History.Reset();
             relief.Clear();
             reliefReceipts.Clear();
@@ -163,6 +185,7 @@ namespace CityStockMarket
             ipoArrivalOrder = 0;
             branchSites.Clear();
             cityReady = false;
+            ResetChaosRuntime();
             sampled = false;
             reportedSnapshot = false;
             FinishPendingJob();
@@ -176,7 +199,12 @@ namespace CityStockMarket
 
         protected override void OnGameLoadingComplete(Purpose purpose, GameMode mode)
         {
-            cityReady = mode == GameMode.Game;
+            chaosConflict = Array.Exists(AppDomain.CurrentDomain.GetAssemblies(), assembly => assembly.GetName().Name == "CityStockMarketChaos");
+            ValidateChaosLedgerAgainstBook();
+            cityReady = mode == GameMode.Game && !chaosConflict && !chaosSave.LoadFailed;
+            if (chaosConflict)
+                Mod.Log.Warn("检测到旧的独立测试版（CityStockMarketChaos）。标准版已停用，请仅保留一个版本后重启游戏。");
+            Revision++;
             EnsureFundsInitialized();
         }
 
@@ -296,6 +324,9 @@ namespace CityStockMarket
                 TemporaryBuildings = GetComponentLookup<Temp>(true),
                 AbandonedBuildings = GetComponentLookup<Abandoned>(true),
                 DestroyedBuildings = GetComponentLookup<Destroyed>(true),
+                Fires = GetComponentLookup<OnFire>(true),
+                Electricity = GetComponentLookup<ElectricityConsumer>(true),
+                Water = GetComponentLookup<WaterConsumer>(true),
                 TaxRates = taxSnapshot,
                 Brands = results,
                 Industries = productResults,
@@ -387,7 +418,7 @@ namespace CityStockMarket
                     listing.ObserveHalt(review);
                     if (listing.HaltedSamples == MarketBook.WarningSamples)
                         AnnounceDelistingWarning(listing);
-                    if (listing.Shares == 0 && listing.HaltedSamples >= MarketBook.DelistSamples)
+                    if (listing.Shares == 0 && !HasRiskPosition(listing) && listing.HaltedSamples >= MarketBook.DelistSamples)
                     {
                         RemoveListing(listing);
                         AnnounceDelisting(listing);
@@ -436,7 +467,7 @@ namespace CityStockMarket
             ObserveRules(rules);
             if (Settings.DividendsEnabled && MarketHistory.IsConsecutiveMonth(closedMonth, sampleMonth, HistoryPeriodsPerYear))
             {
-                DividendSettlement dividend = Book.PayMonthlyDividends(closedMonth, monthDividendCap);
+                DividendSettlement dividend = Book.PayMonthlyDividends(closedMonth, monthDividendCap, monthHighDividendScale);
                 LastDividend = dividend;
                 if (dividend.PaidCents > 0)
                 {
@@ -445,15 +476,22 @@ namespace CityStockMarket
                     News.PublishEvent("dividend", null, MarketText.Get($"分红到账　{year}年{period}月 {dividend.PaidStocks:N0} 只持仓合计派息 ₡{dividend.PaidCents / 100m:N2}，已入投资账户", $"Dividends credited · {year}/{period}: {dividend.PaidStocks:N0} holdings paid ₡{dividend.PaidCents / 100m:N2} into the investment account."), 100, true);
                 }
             }
+            CheckRiskPositions();
+            if (TryReadCityMoney(out var funds) && !funds.m_Unlimited) ObserveResidentFund();
             CollectMarketMilestones(previousListingCount);
+            ObserveChaosEventsAndSentiment();
             ObserveRelief(lastUpdateFrame);
             PublishBranches();
-            if (closedMonth != 0) monthDividendCap = rules.DividendMultiplier;
+            if (closedMonth != 0)
+            {
+                monthDividendCap = rules.DividendMultiplier;
+                monthHighDividendScale = rules.HighDividendScale;
+            }
             if (Mod.BenchmarkMode == "calibration") LogCalibration();
             bool publishChirper = Mod.SyncChirper && chirper.Available;
             News.Collect(Book.Listings, Mod.ShowNewsTicker || publishChirper, rules.Hint);
             if (publishChirper && News.TakeChirperHeadline() is MarketHeadline headline)
-                chirper.Publish(headline);
+                chirper.Publish(headline, EntityManager);
             IndustryRevision++;
 
             if (!reportedSnapshot)
@@ -479,6 +517,7 @@ namespace CityStockMarket
                         newest = listing;
                 }
                 News.PublishEvent("ipo", newest.Id, MarketText.Get($"新股上市　{newest.DisplayName} 达到上市规模，正式登陆交易所（代码 {newest.Ticker}）", $"New listing · {newest.DisplayName} qualified and joined the exchange (ticker {newest.Ticker})."), 90, true);
+                RecordPolicySentimentBoost(1.5);
             }
             if (History.CurrentValid)
             {
@@ -489,7 +528,16 @@ namespace CityStockMarket
             }
             int stage = MarketStage;
             if ((!History.HasBaseline || History.CurrentValid) && milestones.ObserveStage(stage))
-                News.PublishEvent("stage", null, MarketText.Get($"市场升级　本地交易所迈入「{(stage == 2 ? "成熟金融中心" : "成长市场")}」阶段", $"Market upgrade · The city is now a {(stage == 2 ? "mature financial center" : "growing market")}."), 92, true);
+            {
+                string stageName = stage switch
+                {
+                    4 => MarketText.Get("超级金融中心", "global financial hub"),
+                    3 => MarketText.Get("大都市交易所", "metro exchange"),
+                    2 => MarketText.Get("成长城市", "growing market"),
+                    _ => MarketText.Get("初创市场", "emerging market")
+                };
+                News.PublishEvent("stage", null, MarketText.Get($"市场升级　本地交易所迈入「{stageName}」阶段", $"Market upgrade · The exchange is now a {stageName}."), 92, true);
+            }
         }
 
         private int GetSampleMonth(uint frame)
@@ -739,7 +787,19 @@ namespace CityStockMarket
             listing.Sector = candidate.Sector;
             listing.Product = candidate.Product;
             BrandStatistics statistics = candidate.Statistics;
-            ValuationEstimate? estimate = EstimateListing(statistics, listing.Locations, listing.Workers);
+            double observedTax = statistics.Locations > 0
+                ? (double)statistics.TaxRateTotal / statistics.Locations
+                : StockValuation.NeutralTaxRate;
+            listing.CurrentObservedTaxRate = observedTax;
+            listing.EffectiveTaxRate = Settings.Rules.MarketRegulation
+                ? ChaosDynamics.StepEffectiveTaxRate(listing.EffectiveTaxRate, observedTax, listing.TaxRateInitialized)
+                : observedTax;
+            listing.TaxRateInitialized = true;
+            listing.CurrentBurningLocations = statistics.BurningLocations;
+            listing.CurrentPowerOutLocations = statistics.PowerOutLocations;
+            listing.CurrentWaterOutLocations = statistics.WaterOutLocations;
+
+            ValuationEstimate? estimate = EstimateListing(statistics, listing.Locations, listing.Workers, listing.EffectiveTaxRate);
 
             ListingStatus previousStatus = listing.Status;
             listing.ApplyValuation(estimate, issuePrice);
@@ -768,10 +828,10 @@ namespace CityStockMarket
             return !string.IsNullOrWhiteSpace(name) && !name.StartsWith("Assets.NAME[", StringComparison.Ordinal) ? name : fallback;
         }
 
-        private ValuationEstimate? EstimateListing(BrandStatistics statistics, int previousLocations = 0, int previousWorkers = 0) =>
+        private ValuationEstimate? EstimateListing(BrandStatistics statistics, int previousLocations = 0, int previousWorkers = 0, double? taxRateOverride = null) =>
             statistics.ReportingLocations > 0 && statistics.Locations > 0
                 ? StockValuation.Calculate(statistics.Locations, statistics.Workers, statistics.Capacity,
-                    statistics.Profit, statistics.Income, (double)statistics.TaxRateTotal / statistics.Locations,
+                    statistics.Profit, statistics.Income, taxRateOverride ?? (double)statistics.TaxRateTotal / statistics.Locations,
                     previousLocations, previousWorkers, Settings.Rules.TaxSensitivity)
                 : (ValuationEstimate?)null;
 
@@ -781,16 +841,25 @@ namespace CityStockMarket
             uint period = frame / QuoteInterval;
             MarketRules rules = Settings.Rules;
             double marketNoise = QuotePricing.MarketNoise(period, rules.Volatility);
+            bool fullMood = rules.MarketRegulation;
+            double fairMult = sentiment.EffectiveFairValueMultiplier(fullMood);
+            double volMult = sentiment.EffectiveVolatilityMultiplier(fullMood);
+            double downsideAccel = fullMood ? sentiment.DownsideAcceleration : 1.0;
             bool quoted = false;
             foreach (Listing listing in Book.Listings)
             {
                 if (!listing.Active || listing.OpeningFrame == frame)
                     continue;
 
-                int price = QuotePricing.NextPrice(listing.Id, period, listing.Price, listing.FairPrice, marketNoise, rules, ref listing.QuoteVelocity);
+                double jump = listing.PendingJump;
+                listing.PendingJump = 0.0;
+                int price = QuotePricing.NextPrice(
+                    listing.Id, period, listing.Price, listing.FairPrice, marketNoise, rules, ref listing.QuoteVelocity,
+                    fairMult, volMult, downsideAccel, listing.ActiveShock, jump);
                 listing.MarkPrice(price);
                 quoted = true;
             }
+            CheckRiskPositions();
             if (quoted)
                 Revision++;
         }
