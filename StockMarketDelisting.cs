@@ -75,15 +75,15 @@ namespace CityStockMarket
         private void AnnounceDelistingWarning(Listing listing)
         {
             string text = listing.Shares == 0
-                ? MarketText.Get($"退市预警　{listing.DisplayName} 已长期停牌，连续一个游戏日无营业点将自动退市。",
-                    $"Delisting warning · {listing.DisplayName} has been halted and will be delisted after one game day without local operations.")
-                : MarketText.Get($"退市预警　{listing.DisplayName} 已长期停牌。可以继续等待复牌，或手动清算持仓。",
-                    $"Delisting warning · {listing.DisplayName} has been halted. You can wait for trading to resume or liquidate your position.");
+                ? MarketText.Get($"【退市风险】{listing.DisplayName} 长期停牌，连续一个游戏日无在营网点将触发强制摘牌",
+                    $"Delisting risk · {listing.DisplayName} remains halted and faces automatic delisting after one game day without active sites.")
+                : MarketText.Get($"【停牌提示】{listing.DisplayName} 已长期停牌，持有者可等待复牌或前往交易面板折价清算",
+                    $"Halted notice · {listing.DisplayName} remains halted; holders may await resumption or liquidate at recovery value.");
             News.PublishEvent("halted/" + listing.Id, listing.Id, text, 95, true);
         }
 
         private void AnnounceDelisting(Listing listing) => News.PublishEvent("delisted/" + listing.Id, null,
-            MarketText.Get($"退市公告　{listing.DisplayName} 已从交易所退市。", $"Delisting · {listing.DisplayName} has left the exchange."),
+            MarketText.Get($"【退市摘牌】{listing.DisplayName} 正式终止挂牌，退出本地交易所", $"Delisted · {listing.DisplayName} has been removed from the exchange."),
             96, true);
     }
 }

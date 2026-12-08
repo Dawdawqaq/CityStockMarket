@@ -18,9 +18,9 @@ const burstDisplayMs = 3500;
 const freshMaxAge = 2;
 
 function cityBrief(t: MarketText, feed: Feed, index: number): Headline {
-    const listings = t("全市监测 {0} 个品牌 · 已上市 {1} 只", "Citywide · {0} brands tracked · {1} listed", feed.localBrands, feed.listed);
-    const market = t("市场概况　当前 {0} 只上市股正常交易", "Market brief · {0} listed stocks trading", feed.open);
-    return { id: 0, kind: 0, listingId: "", text: !feed.sampled ? t("正在汇总本市首批行情……", "Preparing the city’s first market quotes…") : index % 2 === 0 ? listings : market };
+    const listings = t("盘面播报　全市 {0} 家品牌纳入跟踪，{1} 只个股挂牌交易", "Wire · Tracking {0} local brands · {1} listed on the board", feed.localBrands, feed.listed);
+    const market = t("交易大厅　当前 {0} 只上市股正常撮合，市场交投平稳", "Trading floor · {0} listed stocks actively trading", feed.open);
+    return { id: 0, kind: 0, listingId: "", text: !feed.sampled ? t("盘前集合竞价中，正在汇总首批企业经营数据……", "Pre-market auction · Preparing the city’s opening market quotes…") : index % 2 === 0 ? listings : market };
 }
 
 function pickNextHeadline(headlines: Headline[], seenIds: number[], freshOnly: boolean): Headline | undefined {

@@ -94,8 +94,8 @@ namespace CityStockMarket
             GetIndustry(listing.Sector, SectorTotal).ListedBrands++;
             GetIndustry(listing.Sector, listing.Product).ListedBrands++;
             News.PublishEvent("ipo", listing.Id,
-                MarketText.Get($"新股上市　{listing.DisplayName} 获准上市（代码 {listing.Ticker}）",
-                    $"New listing · {listing.DisplayName} was approved for listing (ticker {listing.Ticker})."), 90, true);
+                MarketText.Get($"【新股鸣锣】{listing.DisplayName} 获准挂牌，正式开启二级市场交易（代码 {listing.Ticker}）",
+                    $"IPO bell · {listing.DisplayName} cleared listing approval and began trading (ticker {listing.Ticker})."), 90, true);
             IndustryRevision++;
             Revision++;
             return MarketText.Get($"已批准 {listing.DisplayName} 上市，发行价 ₡{price / 100m:N2}。",

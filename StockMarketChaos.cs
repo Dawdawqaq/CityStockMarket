@@ -191,10 +191,10 @@ namespace CityStockMarket
                     {
                         string amountText = (rawNotional / 100m).ToString("N0", CultureInfo.InvariantCulture);
                         News.PublishPolicy(listing.Id, buy
-                            ? MarketText.Get($"巨鲸扫货　一笔 ₡{amountText} 巨额买单扫穿 {listing.DisplayName} 盘口，现价短线拉升",
-                                $"Whale sweep · A ₡{amountText} buy order lifted {listing.DisplayName}'s quote.")
-                            : MarketText.Get($"巨鲸砸盘　一笔 ₡{amountText} 巨额卖单砸向 {listing.DisplayName}，盘面承压下探",
-                                $"Whale dump · A ₡{amountText} sell order weighed on {listing.DisplayName}'s quote."));
+                            ? MarketText.Get($"【巨鲸扫货】一笔 ₡{amountText} 大单扫穿 {listing.DisplayName} 卖盘，股价盘中急拉",
+                                $"Whale sweep · A ₡{amountText} block order swept {listing.DisplayName}'s ask, lifting the quote.")
+                            : MarketText.Get($"【大单砸盘】{listing.DisplayName} 遭一笔 ₡{amountText} 抛单砸盘，盘口承压走低",
+                                $"Block dump · A ₡{amountText} sell order hit {listing.DisplayName}'s bid, weighing on shares."));
                     }
                 }
             }
@@ -257,8 +257,8 @@ namespace CityStockMarket
                 return false;
 
             News.PublishEvent("regulatory/inquiry", null,
-                MarketText.Get("监管问询　市场监管部门就税率变动前后的大额同向交易向市长发出质询！",
-                    "Regulatory inquiry · Watchdogs are questioning heavy trades timed around municipal tax changes!"),
+                MarketText.Get("【监管问询】交易所监管函直指市政厅：调税前后大额同向成交涉嫌内幕交易，已暂停新开买仓！",
+                    "Regulatory alert · Watchdogs hit City Hall with an inquiry over heavy trades around tax changes—new buys paused!"),
                 98, true, MarketNews.KindAlert);
             Revision++;
             return true;
@@ -293,13 +293,13 @@ namespace CityStockMarket
             {
                 sentiment.ApplyImmediateImpulse(-9.0, -3.5, SentimentDriver.Scrutiny);
                 News.PublishPolicy("regulatory/defy",
-                    MarketText.Get($"市政发布会　市长公开否认内幕质疑，称交易纯属巧合；缴交减半罚款 ₡{totalPaid / 100m:N2}，全城舆论哗然",
-                        $"Press conference · Mayor denies insider trading as pure coincidence; paid ₡{totalPaid / 100m:N2} half-fine amid public uproar."));
+                    MarketText.Get($"【舆论风暴】市长召开记者会坚称重仓调税“纯属巧合”，缴交减半罚款 ₡{totalPaid / 100m:N2}，全城热议不断",
+                        $"Press storm · Mayor insists pre-tax trades were 'pure coincidence'; paid ₡{totalPaid / 100m:N2} half-fine amid public uproar."));
                 if (TryPickResidentSpeaker(out Entity speaker, out string speakerName))
                 {
                     News.PublishResidentChatter("regulatory-defy", string.Empty, speakerName, speaker,
-                        MarketText.Get("市长开发布会硬说重仓调税「纯属巧合」，满城吃瓜群众都笑喷了！",
-                            "The mayor called pre-tax heavy trades a 'pure coincidence' on live TV—everyone on the street is roasting it!"),
+                        MarketText.Get("市长在镜头前一本正经说重仓赶上调税「纯属巧合」，我笑得早饭差点喷手机屏幕上！",
+                            "The mayor kept a straight face calling pre-tax trades a 'pure coincidence' on live TV—even the diner broke out laughing!"),
                         95, true);
                 }
             }
@@ -307,8 +307,8 @@ namespace CityStockMarket
             {
                 sentiment.ApplyImmediateImpulse(-3.0, -1.0, SentimentDriver.Scrutiny);
                 News.PublishPolicy("regulatory/settle",
-                    MarketText.Get($"合规结案　市长低调缴纳监管罚款 ₡{totalPaid / 100m:N2}，交易所交易限制已解除",
-                        $"Inquiry settled · City hall quietly paid ₡{totalPaid / 100m:N2} fine; exchange restrictions lifted."));
+                    MarketText.Get($"【合规结案】市政厅低调缴纳监管罚款 ₡{totalPaid / 100m:N2}，交易所买盘限制随即解除",
+                        $"Inquiry settled · City Hall quietly paid the ₡{totalPaid / 100m:N2} fine; buying restrictions lifted."));
             }
 
             Revision++;
@@ -383,14 +383,14 @@ namespace CityStockMarket
             stabilizationCooldownSamples = 16;
 
             News.PublishEvent("policy/stabilize", null,
-                MarketText.Get($"平准托市　市政府动用 ₡{costWhole:N0} 市财政入场维稳，全城恐慌情绪显著缓解！",
-                    $"Stabilization · City hall deployed ₡{costWhole:N0} from the treasury to steady market panic!"),
+                MarketText.Get($"【平准入场】市财政豪掷 ₡{costWhole:N0} 护盘维稳，大盘恐慌情绪迅速降温",
+                    $"Stabilization · City Hall deployed ₡{costWhole:N0} to backstop the exchange, calming market panic."),
                 96, true, MarketNews.KindAlert);
             if (TryPickResidentSpeaker(out Entity speaker, out string speakerName))
             {
                 News.PublishResidentChatter("policy-stabilize", string.Empty, speakerName, speaker,
-                    MarketText.Get($"市政府真掏出 ₡{costWhole:N0} 救市了！这波大底我先冲了！",
-                        $"City hall actually dropped ₡{costWhole:N0} to steady the market! Buying this dip!"),
+                    MarketText.Get($"市政厅真掏 ₡{costWhole:N0} 出来兜底护盘了！散户群里全在喊“国家队进场”，我也跟着抄一笔！",
+                        $"City Hall actually dropped ₡{costWhole:N0} to backstop the tape! Everyone on the desk is piling in on the dip!"),
                     94, true);
             }
             Revision++;
@@ -869,6 +869,9 @@ namespace CityStockMarket
             Listing fireReboundListing = null;
             Listing hotStreakListing = null;
             int bestHotStreak = 0;
+            Listing opsListing = null;
+            int opsKind = 0;
+            int opsAffected = 0;
             bool inquiryTriggeredThisSample = false;
 
             int profitableStocks = 0, reportingStocks = 0;
@@ -946,6 +949,72 @@ namespace CityStockMarket
                 listing.LastBurningLocations = listing.CurrentBurningLocations;
                 listing.LastPowerOutLocations = listing.CurrentPowerOutLocations;
                 listing.LastWaterOutLocations = listing.CurrentWaterOutLocations;
+
+                if (sampleCounter - listing.LastOpsNewsSample >= 6)
+                {
+                    int opsMin = Math.Max(1, listing.Locations / 3);
+                    int detectedKind = 0;
+                    int detectedCount = 0;
+                    if (listing.CurrentMaterialShortageLocations > listing.LastMaterialShortageLocations && listing.CurrentMaterialShortageLocations >= 1)
+                    {
+                        detectedKind = 2;
+                        detectedCount = listing.CurrentMaterialShortageLocations;
+                    }
+                    else if (listing.CurrentLowCustomerLocations > listing.LastLowCustomerLocations && listing.CurrentLowCustomerLocations >= 1)
+                    {
+                        detectedKind = 3;
+                        detectedCount = listing.CurrentLowCustomerLocations;
+                    }
+                    else if (listing.CurrentHighEdShortageLocations > listing.LastHighEdShortageLocations && listing.CurrentHighEdShortageLocations >= 1)
+                    {
+                        detectedKind = 1;
+                        detectedCount = listing.CurrentHighEdShortageLocations;
+                    }
+                    else if (listing.CurrentTelecomIssueLocations > listing.LastTelecomIssueLocations && listing.CurrentTelecomIssueLocations >= opsMin)
+                    {
+                        detectedKind = 4;
+                        detectedCount = listing.CurrentTelecomIssueLocations;
+                    }
+                    else if (listing.CurrentGarbageIssueLocations > listing.LastGarbageIssueLocations && listing.CurrentGarbageIssueLocations >= opsMin)
+                    {
+                        detectedKind = 5;
+                        detectedCount = listing.CurrentGarbageIssueLocations;
+                    }
+                    else if (listing.CurrentMailIssueLocations > listing.LastMailIssueLocations && listing.CurrentMailIssueLocations >= opsMin)
+                    {
+                        detectedKind = 6;
+                        detectedCount = listing.CurrentMailIssueLocations;
+                    }
+                    else if (listing.CurrentSickStaffLocations > listing.LastSickStaffLocations && listing.CurrentSickStaffLocations >= opsMin)
+                    {
+                        detectedKind = 7;
+                        detectedCount = listing.CurrentSickStaffLocations;
+                    }
+                    else if (listing.CurrentLowMoraleLocations > listing.LastLowMoraleLocations && listing.CurrentLowMoraleLocations >= opsMin)
+                    {
+                        detectedKind = 8;
+                        detectedCount = listing.CurrentLowMoraleLocations;
+                    }
+
+                    if (detectedKind > 0)
+                    {
+                        listing.LastOpsNewsSample = sampleCounter;
+                        if (detectedCount > opsAffected || (detectedCount == opsAffected && detectedKind < opsKind))
+                        {
+                            opsListing = listing;
+                            opsKind = detectedKind;
+                            opsAffected = detectedCount;
+                        }
+                    }
+                }
+                listing.LastHighEdShortageLocations = listing.CurrentHighEdShortageLocations;
+                listing.LastMaterialShortageLocations = listing.CurrentMaterialShortageLocations;
+                listing.LastLowCustomerLocations = listing.CurrentLowCustomerLocations;
+                listing.LastTelecomIssueLocations = listing.CurrentTelecomIssueLocations;
+                listing.LastGarbageIssueLocations = listing.CurrentGarbageIssueLocations;
+                listing.LastMailIssueLocations = listing.CurrentMailIssueLocations;
+                listing.LastSickStaffLocations = listing.CurrentSickStaffLocations;
+                listing.LastLowMoraleLocations = listing.CurrentLowMoraleLocations;
 
                 if (listing.HasObservedTaxSample && Math.Abs(listing.CurrentObservedTaxRate - listing.LastObservedTaxRate) >= 1.0)
                 {
@@ -1039,17 +1108,23 @@ namespace CityStockMarket
             }
 
             PublishDisruptionBatch(fireHits, "fire",
-                (name, count) => MarketText.Get($"突发火情　{name} {count} 处营业点起火，盘面快速下探", $"Fire alert · {name} hit by fire at {count} site(s); shares slide."),
-                count => MarketText.Get($"全城火情警报　{count} 家上市企业受火灾波及，市场避险升温", $"City fire alert · {count} listed firms affected; risk-off mood rises."),
+                (name, count) => MarketText.Get($"【突发火情】{name} {count} 处营业点遭遇火险，避险抛压迅速涌现", $"Fire alert · {name} hit by fire at {count} site(s); shares slide on safety risk."),
+                count => MarketText.Get($"【全城火警】火情波及 {count} 家上市企业，资金短线转入避险", $"City fire alert · Outbreaks hit {count} listed firms; risk-off selling builds."),
                 93);
             PublishDisruptionBatch(powerHits, "power",
-                (name, count) => MarketText.Get($"供电吃紧　{name} {count} 处营业点电力不足，股价承压", $"Power crunch · {name} short on power at {count} site(s); stock under pressure."),
-                count => MarketText.Get($"电网告警　{count} 家上市企业遭遇停电冲击，生产端承压", $"Power alert · {count} listed firms hit by outages; production pressured."),
+                (name, count) => MarketText.Get($"【供电告警】{name} {count} 处网点供电不稳，开工率与单季预期承压", $"Power crunch · {name} faces outages across {count} site(s), pressuring output."),
+                count => MarketText.Get($"【电网吃紧】全城 {count} 家上市公司面临电力缺口，工业及商业产出受限", $"Grid strain · {count} listed companies report power shortfalls."),
                 86);
             PublishDisruptionBatch(waterHits, "water",
-                (name, count) => MarketText.Get($"供水受限　{name} {count} 处营业点水务异常，产能受拖累", $"Water alert · {name} hit by water shortfall at {count} site(s)."),
-                count => MarketText.Get($"水务告警　{count} 家上市企业面临供水/排污瓶颈", $"Water alert · {count} listed firms face water or sewage constraints."),
+                (name, count) => MarketText.Get($"【水务承压】{name} {count} 处营业点供排异常，产能释放受阻", $"Water alert · Utility shortfalls at {count} {name} site(s) weigh on capacity."),
+                count => MarketText.Get($"【水务警报】{count} 家上市企业受供水排污瓶颈掣肘，盘面普遍走软", $"Water alert · {count} listed firms face water or sewage bottlenecks."),
                 84);
+            if (opsListing != null && opsKind > 0)
+            {
+                string opsHeadline = FormatOpsHeadline(opsListing, opsKind, opsAffected);
+                if (!string.IsNullOrEmpty(opsHeadline))
+                    News.PublishEvent($"ops/{opsKind}/{opsListing.Id}", opsListing.Id, opsHeadline, 80, true);
+            }
             PublishTaxBatch(taxMoves);
             if (taxMoves.Count > 0)
             {
@@ -1120,10 +1195,14 @@ namespace CityStockMarket
 
             if (squeezedListing != null)
             {
+                int v = (sampleCounter + squeezedListing.Ticker) % 2;
+                string squeezeText = v == 0
+                    ? MarketText.Get($"【逼空急涨】{squeezedListing.DisplayName} 空头仓位高度拥挤，买盘拉升引爆轧空踩踏",
+                        $"Short squeeze · Crowded short interest in {squeezedListing.DisplayName} triggers a sharp squeeze rally.")
+                    : MarketText.Get($"【空头回补】{squeezedListing.DisplayName} 盘面强势突破，空头集中平仓助推股价蹿升",
+                        $"Short covering · Bears rush to cover {squeezedListing.DisplayName} as momentum breaks higher.");
                 News.PublishEvent("squeeze/" + squeezedListing.Id, squeezedListing.Id,
-                    MarketText.Get($"逼空拉升　{squeezedListing.DisplayName} 空头仓位高度拥挤，买盘拉升触发轧空急涨！",
-                        $"Short squeeze · Heavy short crowding on {squeezedListing.DisplayName} triggered a violent squeeze rally!"),
-                    92, true, MarketNews.KindAlert);
+                    squeezeText, 92, true, MarketNews.KindAlert);
             }
 
             if (bestEarningsListing != null)
@@ -1133,11 +1212,18 @@ namespace CityStockMarket
                 if (eventHint == SentimentDriver.None)
                     eventHint = earningsDriver;
                 string pct = (Math.Abs(bestEarningsSurprise) * 100.0).ToString("0.0", CultureInfo.InvariantCulture);
+                int v = (sampleCounter + bestEarningsListing.Ticker) % 2;
                 string text = bestEarningsSurprise > 0
-                    ? MarketText.Get($"快报超预期　{bestEarningsListing.DisplayName} 业绩大幅超出预期（+{pct}%），资金涌入追捧",
-                        $"Earnings beat · {bestEarningsListing.DisplayName} beat expectations (+{pct}%); buyers rush in.")
-                    : MarketText.Get($"业绩爆雷　{bestEarningsListing.DisplayName} 经营远低于预期（−{pct}%），抛压集中涌现",
-                        $"Earnings miss · {bestEarningsListing.DisplayName} missed expectations (−{pct}%); heavy selling.");
+                    ? v == 0
+                        ? MarketText.Get($"【业绩预喜】{bestEarningsListing.DisplayName} 季度快报大超市场预期（+{pct}%），资金踊跃抢筹",
+                            $"Earnings beat · {bestEarningsListing.DisplayName} topped consensus by +{pct}%; buyers crowd in.")
+                        : MarketText.Get($"【业绩亮眼】{bestEarningsListing.DisplayName} 盈利表现超出预期 {pct}%，买盘动能显著增强",
+                            $"Strong quarter · {bestEarningsListing.DisplayName} delivered a +{pct}% earnings surprise, lifting bids.")
+                    : v == 0
+                        ? MarketText.Get($"【业绩爆雷】{bestEarningsListing.DisplayName} 季报大幅低于预期（−{pct}%），抛压集中涌现",
+                            $"Earnings miss · {bestEarningsListing.DisplayName} fell −{pct}% short of estimates; heavy selling hits the tape.")
+                        : MarketText.Get($"【盈利承压】{bestEarningsListing.DisplayName} 本期成绩单不及预期 {pct}%，机构资金顺势减仓",
+                            $"Guidance miss · {bestEarningsListing.DisplayName} missed expectations by −{pct}%, sparking an institutional sell-off.");
                 News.PublishEvent("earnings/" + bestEarningsListing.Id, bestEarningsListing.Id, text, 88, true);
             }
 
@@ -1152,15 +1238,15 @@ namespace CityStockMarket
             if (trigger == SentimentTrigger.BubbleBurst)
             {
                 News.PublishEvent("sentiment/burst", null,
-                    MarketText.Get("市场预警　全城狂热泡沫破裂！杠杆踩踏触发急跌，注意风控",
-                        "Market alert · Speculative bubble bursts! Margin liquidations trigger a sharp sell-off."),
+                    MarketText.Get("【风险警示】全城杠杆情绪触顶回落，高估值板块踩踏跳水，注意仓位风控",
+                        "Market alert · Speculative fever snaps! Margin liquidations trigger a broad risk-off sell-off."),
                     99, true, MarketNews.KindAlert);
             }
             else if (trigger == SentimentTrigger.PanicRebound)
             {
                 News.PublishEvent("sentiment/rebound", null,
-                    MarketText.Get("市场回暖　极度恐慌情绪出清，逢低买盘入场带动情绪修复",
-                        "Market rebound · Capitulation clears panic as bargain hunters step back in."),
+                    MarketText.Get("【情绪回暖】极度恐慌抛压出清，抄底买盘逢低回流带动大盘企稳",
+                        "Market rebound · Capitulation clears panic as bargain hunters step back into the tape."),
                     95, true, MarketNews.KindAlert);
             }
 
@@ -1169,7 +1255,8 @@ namespace CityStockMarket
             int featuredKind = fireHits.Count > 0 ? 1 : bestEarningsListing != null ? (bestEarningsSurprise > 0 ? 4 : 5) : powerHits.Count > 0 ? 2 : waterHits.Count > 0 ? 3 : 0;
             PublishResidentChatter(
                 trigger, featuredListing, featuredKind, inquiryTriggeredThisSample, squeezedListing,
-                whisperListing, bestWhisperSurprise > 0, fireReboundListing, hotStreakListing);
+                whisperListing, bestWhisperSurprise > 0, fireReboundListing, hotStreakListing,
+                opsListing, opsKind);
 
             forcedLiquidationsThisSample = 0;
             residentPoolLostThisSample = 0;
@@ -1241,9 +1328,59 @@ namespace CityStockMarket
             string dirZh = bestAvg > 0 ? "上调" : "下调";
             string dirEn = bestAvg > 0 ? "raised" : "cut";
             string text = bestCount >= 2
-                ? MarketText.Get($"税政信号　市政当局{dirZh}{sectorZh}税率，板块估值将逐步重估", $"Tax policy · City {dirEn} {sectorEn} tax rates; sector fair values are repricing.")
-                : MarketText.Get($"税政信号　{bestSample.DisplayName} 所在行业税率{dirZh}，估值将逐步消化政策变动", $"Tax policy · {bestSample.DisplayName}'s sector tax was {dirEn}; valuation is digesting the shift.");
+                ? MarketText.Get($"【税政风向】市政当局{dirZh}{sectorZh}税率，板块估值中枢将逐步重估", $"Tax policy · City Hall {dirEn} {sectorEn} tax rates; sector valuations are repricing.")
+                : MarketText.Get($"【税率变动】{bestSample.DisplayName} 所在行业税率{dirZh}，基本面预期逐步消化政策调整", $"Tax shift · {bestSample.DisplayName}'s sector tax was {dirEn}; shares are digesting the policy move.");
             News.PublishEvent("tax/" + (int)bestSector, bestCount >= 2 ? null : bestSample.Id, text, 83, true);
+        }
+
+        private string FormatOpsHeadline(Listing listing, int kind, int affected)
+        {
+            string name = listing.DisplayName;
+            int v = (sampleCounter + listing.Ticker) % 2;
+            return kind switch
+            {
+                1 => v == 0
+                    ? MarketText.Get($"【人才瓶颈】{name} {affected} 处营业点高技能岗位持续空缺，扩产节奏受阻",
+                        $"Talent crunch · {name} lacks educated staff at {affected} site(s), slowing expansion.")
+                    : MarketText.Get($"【招才承压】{name} 高学历员工招募难，核心业务升级与产能释放遇阻",
+                        $"Hiring bottleneck · {name} is struggling to fill skilled roles, capping output growth."),
+                2 => v == 0
+                    ? MarketText.Get($"【供应链告警】{name} {affected} 处厂区/门店原料进货受阻，产线被迫降负",
+                        $"Supply chain · {name} faces input shortages at {affected} site(s), forcing output cuts.")
+                    : MarketText.Get($"【原料吃紧】{name} 上游供货衔接不畅，交付周期与毛利率承压",
+                        $"Input squeeze · Upstream supply delays at {name} are weighing on margins and throughput."),
+                3 => v == 0
+                    ? MarketText.Get($"【消费承压】{name} {affected} 家门店客流低迷，单店坪效面临考验",
+                        $"Soft footfall · Weak customer traffic at {affected} {name} store(s) pressures store sales.")
+                    : MarketText.Get($"【客流偏弱】{name} 线下终端门庭冷落，季度营收增长或受拖累",
+                        $"Retail slump · Quiet storefronts at {name} signal softer near-term revenue."),
+                4 => v == 0
+                    ? MarketText.Get($"【通信拖累】区域网络带宽吃紧，{name} {affected} 处办公与网点协同效率下滑",
+                        $"Telecom drag · Spotty network coverage slows operations at {affected} {name} site(s).")
+                    : MarketText.Get($"【信号掉线】{name} 多处业务系统受电信拥堵影响，接单与结算节奏放缓",
+                        $"Network lag · Telecom bottlenecks are throttling order processing at {name}."),
+                5 => v == 0
+                    ? MarketText.Get($"【环卫积压】{name} 周边垃圾清运滞后（波及 {affected} 处），门店客流与开工受阻",
+                        $"Waste backlog · Delayed garbage pickup around {affected} {name} site(s) weighs on business.")
+                    : MarketText.Get($"【运营受阻】{name} 多处厂店垃圾清理不及时，环境与现场经营效率走弱",
+                        $"Sanitation drag · Uncollected waste near {name} sites is hurting footfall and efficiency."),
+                6 => v == 0
+                    ? MarketText.Get($"【通邮滞后】市政邮政投递积压，{name} 商务函件与订单结算放缓",
+                        $"Mail delay · Local postal backlogs are slowing contracts and billing at {name}.")
+                    : MarketText.Get($"【函件积压】{name} 多处网点遭遇邮政效率瓶颈，供应链对账与文书流转延误",
+                        $"Postal bottleneck · Mail delays across {affected} {name} site(s) slow business paperwork."),
+                7 => v == 0
+                    ? MarketText.Get($"【人手吃紧】{name} {affected} 处营业点员工病假率走高，短期产能释放承压",
+                        $"Sick leave · Elevated illness at {affected} {name} site(s) trims short-term capacity.")
+                    : MarketText.Get($"【出勤下滑】{name} 多个班组出现缺勤潮，生产线与门店排班捉襟见肘",
+                        $"Staffing dip · Rising sick days across {name} are stretching shift schedules thin."),
+                8 => v == 0
+                    ? MarketText.Get($"【内部动向】{name} 员工满意度走低（波及 {affected} 处），生产与服务效率承压",
+                        $"Morale dip · Lower employee satisfaction at {affected} {name} site(s) drags productivity.")
+                    : MarketText.Get($"【劳资承压】{name} 团队士气偏弱，市场关注其内部管理对利润率的侵蚀",
+                        $"Workplace strain · Weak staff morale at {name} raises margin-erosion concerns."),
+                _ => string.Empty
+            };
         }
 
         private void PublishResidentChatter(
@@ -1255,7 +1392,9 @@ namespace CityStockMarket
             Listing whisperListing,
             bool whisperBullish,
             Listing fireReboundListing,
-            Listing hotStreakListing)
+            Listing hotStreakListing,
+            Listing opsListing,
+            int opsKind)
         {
             if (!TryPickResidentSpeaker(out Entity household, out string senderName))
                 return;
@@ -1275,9 +1414,9 @@ namespace CityStockMarket
                 string lost = (residentPoolLostThisSample / 100m).ToString("N0", CultureInfo.InvariantCulture);
                 text = variant switch
                 {
-                    0 => MarketText.Get($"刚看到居民池亏损 ₡{lost}！以后还敢把备用金存进来吗？", $"The resident pool just lost ₡{lost}! Should we even leave our savings in here?"),
-                    1 => MarketText.Get($"听说有融资户爆仓连累了资金池（损失 ₡{lost}），邻里群都炸锅了。", $"A margin blowup just hit the resident pool for ₡{lost}—everyone on our block is talking about it."),
-                    _ => MarketText.Get($"这周居民池亏了 ₡{lost} 本金，市长可得管管高杠杆风控！", $"The resident fund took a ₡{lost} hit. City hall needs tighter risk discipline!")
+                    0 => MarketText.Get($"刚刷到居民池亏了 ₡{lost}！我还想着靠它攒装修钱呢，这风险谁扛得住？", $"Just saw the resident fund lost ₡{lost}! That was my remodel cushion—who's checking this risk?!"),
+                    1 => MarketText.Get($"听说有融资户爆仓连累资金池亏了 ₡{lost}，小区业主群今天全在退群退池！", $"A margin blowup hit the resident pool for ₡{lost}—our whole apartment chat is freaking out!"),
+                    _ => MarketText.Get($"这周居民池本金又少 ₡{lost}，市政厅再不管管杠杆风控，谁还敢往里存钱？", $"The resident fund ate another ₡{lost} hit. City Hall needs tighter margin rules before people pull out!")
                 };
             }
             else if (inquiryTriggered)
@@ -1286,8 +1425,8 @@ namespace CityStockMarket
                 priority = 96;
                 key = "inquiry";
                 text = MarketText.Get(
-                    "市长刚动完税就出现同向重仓，街上都在议论这算不算内幕交易！",
-                    "Heavy trades timed right around the city's tax shift—everyone on the block is talking insider inquiry!");
+                    "刚动完税率就有大资金同向重仓，茶水间里都在传交易所要查内幕了！",
+                    "Huge trades landed right around that tax shift—everyone at the watercooler is talking insider audit!");
             }
             else if (trigger == SentimentTrigger.BubbleBurst)
             {
@@ -1296,9 +1435,9 @@ namespace CityStockMarket
                 key = "burst";
                 text = variant switch
                 {
-                    0 => MarketText.Get("昨天还在抢着加杠杆，今天全盘跳水！早知道先落袋为安了。", "Yesterday everyone was chasing leverage, today the whole board is diving!"),
-                    1 => MarketText.Get("电梯门口全在讨论股市崩盘，连菜市场阿姨都在问要不要止损。", "Even neighbors in the elevator are panicking over today's market crash."),
-                    _ => MarketText.Get("狂热到头就是一地鸡毛，市场情绪瞬间冰封了。", "Euphoria snapped into panic in one heartbeat. Brutal sell-off.")
+                    0 => MarketText.Get("昨天早高峰还在晒翻倍截图，今天全盘跳水！天台风好大，我先删软件了。", "Yesterday commuters were flexing double-ups, today the whole board is diving. Deleting the app for a week!"),
+                    1 => MarketText.Get("电梯里大家都不聊天气了，连楼下煎饼摊大妈都在问这波暴跌要不要割肉。", "Nobody in the elevator talks weather anymore—even the corner street vendor is asking whether to cut losses."),
+                    _ => MarketText.Get("狂热到头就是连环爆仓踩踏，早叫别满仓加杠杆了，听人劝吃饱饭啊……", "Euphoria snapped into margin calls in one heartbeat. Told everyone not to max out leverage!")
                 };
             }
             else if (squeezedListing != null)
@@ -1306,24 +1445,44 @@ namespace CityStockMarket
                 listingId = squeezedListing.Id;
                 priority = 90;
                 key = "squeeze/" + squeezedListing.Id;
-                text = MarketText.Get(
-                    $"空军燃料管够！{squeezedListing.DisplayName} 这波轧空直接把做空的送去天台排队了！",
-                    $"Short fuel is loaded! That squeeze in {squeezedListing.DisplayName} just blew bears right out of the water!");
+                text = (sampleCounter + squeezedListing.Ticker) % 2 == 0
+                    ? MarketText.Get($"空军燃料管够！{squeezedListing.DisplayName} 这波轧空直接把做空的按在涨停板上摩擦！",
+                        $"Short fuel is stacked! That squeeze in {squeezedListing.DisplayName} just blew bears right out of the water!")
+                    : MarketText.Get($"谁敢在这个点位空 {squeezedListing.DisplayName}？空头踩踏回补，直接一根大阳线拉飞了！",
+                        $"Who dared short {squeezedListing.DisplayName} here? Bears tripping over each other to cover just launched the price!");
             }
             else if (featuredListing != null && featuredKind > 0)
             {
                 listingId = featuredListing.Id;
                 string name = featuredListing.DisplayName;
+                int v = (sampleCounter + featuredListing.Ticker) % 2;
                 priority = 78;
                 key = "company/" + featuredListing.Id;
                 text = featuredKind switch
                 {
-                    1 => MarketText.Get($"刚才看到消防车往 {name} 那边呼啸过去了，赶紧打开手机看看持仓！", $"Just heard fire trucks racing toward {name}—checking my stock position right away!"),
-                    2 => MarketText.Get($"{name} 这片刚才闪断电了，产线停了话这期利润悬了……", $"Power flickered out over at {name}. Hope this doesn't wreck their margins."),
-                    3 => MarketText.Get($"{name} 营业点水压不够？难怪股价跟着走弱。", $"Hearing {name} is dealing with water issues—no wonder the stock dipped."),
-                    4 => MarketText.Get($"{name} 这次快报真猛！街头巷尾都在夸这家店生意兴隆。", $"{name} crushed their latest earnings update! Every street corner is buzzing about them."),
-                    _ => MarketText.Get($"{name} 业绩怎么滑成这样？看走势今天抛单真不少。", $"How did {name}'s earnings miss by so much? Looks like heavy selling today.")
+                    1 => v == 0
+                        ? MarketText.Get($"刚才消防车呼啸着往 {name} 那边去了，手里还有仓位的兄弟赶紧看盘！", $"Fire trucks just raced toward {name}—if you're holding shares, check the tape right now!")
+                        : MarketText.Get($"路过 {name} 看到门口拉起警戒线在灭火，今天这股价怕是要吃一记重锤。", $"Saw fire crews outside {name} just now. Brace for a rough session on the ticker."),
+                    2 => v == 0
+                        ? MarketText.Get($"{name} 那一片刚才闪断电了，产线一停这期利润悬了……", $"Lights flickered out over at {name}. Hard to hit margins with machines sitting dark.")
+                        : MarketText.Get($"朋友在 {name} 上班刚发消息说又停电了，大家都在猜今天会不会跳水。", $"Buddy at {name} texted that power just dropped again—market's already getting nervous."),
+                    3 => v == 0
+                        ? MarketText.Get($"听说 {name} 厂区水压都不够用？生产跟不上，怪不得盘面阴跌不止。", $"Hearing {name} can't even keep water pressure steady—no wonder the stock's been bleeding.")
+                        : MarketText.Get($"{name} 营业点水务出岔子了，草根调研第一手消息：今天先避坑！", $"Street check on {name}: water issues are slowing their sites down. Staying sidelined today."),
+                    4 => v == 0
+                        ? MarketText.Get($"{name} 这次快报真猛！街头巷尾都在夸这家店生意火爆，早买早享受！", $"{name} crushed earnings! Every block in town is buzzing about how packed they are.")
+                        : MarketText.Get($"早看出来 {name} 生意旺了，连加班灯都亮到半夜，这波超预期稳稳吃肉！", $"Called the {name} beat last week—their lights have been on till midnight all month!"),
+                    _ => v == 0
+                        ? MarketText.Get($"{name} 业绩怎么滑成这样？看分时图大户跑得比散户还快！", $"How did {name} miss by so much? Big money was heading for the exits before retail blinked.")
+                        : MarketText.Get($"真服了 {name}，上回画大饼这次直接爆雷，说好的成长股呢？", $"Classic {name}—big promises last month, ugly earnings miss today. Tough bag to hold.")
                 };
+            }
+            else if (opsListing != null && opsKind > 0)
+            {
+                listingId = opsListing.Id;
+                priority = 75;
+                key = $"ops/{opsKind}/{opsListing.Id}";
+                text = FormatOpsChatter(opsListing, opsKind);
             }
             else if (!string.IsNullOrEmpty(turnaroundChatterBrand))
             {
@@ -1331,17 +1490,21 @@ namespace CityStockMarket
                 key = "turnaround";
                 string rescued = turnaroundChatterBrand;
                 turnaroundChatterBrand = string.Empty;
-                text = MarketText.Get(
-                    $"市长给 {rescued} 定向注资居然真给救活了，早知道跟着抄底了！",
-                    $"City hall's bailout actually turned {rescued} profitable—should've bought the dip!");
+                text = variant == 0
+                    ? MarketText.Get($"市长给 {rescued} 定向注资居然真救活了！早知道跟着政策抄底，又少赚一笔……",
+                        $"City Hall's bailout actually got {rescued} back in the black—should've followed the policy dip!")
+                    : MarketText.Get($"前阵子都以为 {rescued} 要凉，结果拿完补贴直接扭亏，这波困境反转太教科书了！",
+                        $"Everyone wrote {rescued} off last month, and now they're profitable again. Textbook turnaround play!");
             }
             else if (lastObservedResidentForfeitures > 0 || lastObservedResidentRedemptions > 0)
             {
                 priority = 72;
                 key = "pool-flow";
                 text = lastObservedResidentForfeitures > 0
-                    ? MarketText.Get($"隔壁搬走那户忘了赎回居民池份额，资金直接留在池子里分给大家了。", $"Our former neighbor moved away and forfeited their fund units—the cash stays in the pool.")
-                    : MarketText.Get($"居民池这轮赎回已经到账啦，家里的备用金又宽裕了一点。", $"Our household redemption from the resident fund just landed—nice extra cushion!");
+                    ? MarketText.Get("隔壁搬走那户急着打包忘了赎回居民池，份额直接留池子里给我们分摊增厚了，谢谢老铁！",
+                        "Former neighbor moved out in a rush and forfeited their fund units—more yield cushion left for us!")
+                    : MarketText.Get("居民池赎回到账啦！今天下班去商业街搓一顿，顺便给城市消费做点贡献。",
+                        "Resident fund redemption just hit my wallet! Treating the family to dinner downtown tonight.");
             }
             else if (fireReboundListing != null)
             {
@@ -1349,8 +1512,8 @@ namespace CityStockMarket
                 priority = 70;
                 key = "fire-rebound/" + fireReboundListing.Id;
                 text = MarketText.Get(
-                    $"刚着完火 {fireReboundListing.DisplayName} 股价反而倒涨？越烧越旺这行情我看不懂了！",
-                    $"{fireReboundListing.DisplayName} just had a fire and the stock went UP?! This crazy market makes no sense!");
+                    $"刚着完火 {fireReboundListing.DisplayName} 股价反而倒涨？越烧越旺这行情我是真看不懂了！",
+                    $"{fireReboundListing.DisplayName} just caught fire and the stock is UP?! This market has lost its mind!");
             }
             else if (whisperListing != null)
             {
@@ -1358,17 +1521,21 @@ namespace CityStockMarket
                 priority = 68;
                 key = "whisper/" + whisperListing.Id;
                 text = whisperBullish
-                    ? MarketText.Get($"最近路过 {whisperListing.DisplayName} 门口天天排长队，下期快报怕是要超预期？", $"Lines outside {whisperListing.DisplayName} all week—think they're about to beat earnings?")
-                    : MarketText.Get($"听说 {whisperListing.DisplayName} 最近客流冷清不少，快报出来前可得留个心眼……", $"Word on the street is {whisperListing.DisplayName} looks quiet lately—watch out before earnings.");
+                    ? MarketText.Get($"这周路过 {whisperListing.DisplayName} 门口天天排长队，下期快报怕是要大超预期，先潜伏一手？",
+                        $"Queues out the door at {whisperListing.DisplayName} all week—feels like an earnings beat is cooking.")
+                    : MarketText.Get($"路过 {whisperListing.DisplayName} 发现门庭冷清了不少，快报出来前大伙儿留个心眼别接飞刀……",
+                        $"Walked past {whisperListing.DisplayName} and it looked dead quiet—careful holding into earnings.");
             }
             else if (hotStreakListing != null)
             {
                 listingId = hotStreakListing.Id;
                 priority = 66;
                 key = "streak/" + hotStreakListing.Id;
-                text = MarketText.Get(
-                    $"{hotStreakListing.DisplayName} 连涨好几轮了，全城散户都喊它「印钞机」，还敢追吗？",
-                    $"{hotStreakListing.DisplayName} has ripped several samples straight—everyone's calling it a money printer!");
+                text = (sampleCounter + hotStreakListing.Ticker) % 2 == 0
+                    ? MarketText.Get($"{hotStreakListing.DisplayName} 连着拉好几波了，菜市场大妈都在问代码，我是不是该分批止盈了？",
+                        $"{hotStreakListing.DisplayName} has ripped straight up—even the grocer is asking for the ticker. Time to trim?")
+                    : MarketText.Get($"{hotStreakListing.DisplayName} 走成全城总龙头了，全网都在喊「印钞机」，不过追高还是手抖啊。",
+                        $"Everyone is calling {hotStreakListing.DisplayName} a money printer right now, though chasing at highs makes me nervous.");
             }
             else if (sentiment.Score >= 78.0)
             {
@@ -1376,9 +1543,9 @@ namespace CityStockMarket
                 key = "euphoria";
                 text = variant switch
                 {
-                    0 => MarketText.Get("最近随便买哪只都涨，连街角咖啡馆里都在聊翻倍股！", "Feels like every stock is ripping lately—even the corner cafe is talking stocks!"),
-                    1 => MarketText.Get("全城情绪高得吓人，市场怕不是已经进入狂热区了？", "Everyone in town is euphoric right now. Isn't this market getting overheated?"),
-                    _ => MarketText.Get("牛市氛围拉满！但愿这波泡沫别破得太快。", "Bull fever is everywhere—just hope this bubble doesn't pop too soon.")
+                    0 => MarketText.Get("最近闭着眼买哪只都赚钱，连街角咖啡馆服务员都在给我推荐翻倍股！", "Feels like throwing darts works lately—even the corner barista is pitching stock tips!"),
+                    1 => MarketText.Get("通勤地铁里十个人有八个在看K线，全城情绪这么亢奋，别又是见顶信号吧？", "Eight out of ten people on the subway are watching charts. Isn't peak euphoria usually a warning sign?"),
+                    _ => MarketText.Get("牛市氛围彻底拉满！趁现在大家都在抢筹，我就怕泡沫破得太突然。", "Bull fever is everywhere—just hoping the music doesn't stop before I take profits.")
                 };
             }
             else if (sentiment.Score <= 22.0)
@@ -1387,14 +1554,140 @@ namespace CityStockMarket
                 key = "panic";
                 text = variant switch
                 {
-                    0 => MarketText.Get("行情一片绿油油的，大伙儿都捂紧钱包不敢动了。", "Sea of red (or panic) on the board—everyone is holding onto their wallets."),
-                    1 => MarketText.Get("越跌越不敢看账户，不过老股民说极度恐慌反而快见底了？", "Hard to even look at the portfolio right now, though veterans say panic breeds bottoms."),
-                    _ => MarketText.Get("城里都在说股市冷透了，什么时候才迎回暖行情？", "Everyone says the exchange has frozen over. Waiting for a spark of recovery.")
+                    0 => MarketText.Get("盘面一片惨淡，大伙儿都捂紧钱包装死，连证券讨论群都安静得像图书馆。", "Board looks grim today—everyone's sitting on their hands and the trading chat is dead silent."),
+                    1 => MarketText.Get("跌得都不敢点开持仓了，不过老股民总说「别人恐惧我贪婪」，真敢抄吗？", "Can barely look at my portfolio right now, though old-timers keep saying panic is where bottoms form."),
+                    _ => MarketText.Get("全城股民情绪都冰封了，就等一个业绩反转或者市政救市的信号。", "Sentiment around town is frozen solid—everyone's waiting for earnings or City Hall to spark a bounce.")
                 };
+            }
+            else
+            {
+                priority = 55;
+                text = PickEverydayChatter(out listingId, out key);
             }
 
             if (!string.IsNullOrEmpty(text))
                 News.PublishResidentChatter(key, listingId, senderName, household, text, priority, urgent);
+        }
+
+        private string FormatOpsChatter(Listing listing, int kind)
+        {
+            string name = listing.DisplayName;
+            int v = (sampleCounter + listing.Ticker) % 2;
+            return kind switch
+            {
+                1 => v == 0
+                    ? MarketText.Get($"听说 {name} 高薪招了半天都缺大学生，HR 天天愁得掉头发，这扩张故事还能讲下去吗？",
+                        $"Heard {name} is offering solid pay and still can't find enough college grads—can they even hit their growth targets?")
+                    : MarketText.Get($"在 {name} 工作的朋友说技术岗全在超负荷顶班，城里高学历人才真得跟上了。",
+                        $"Friend at {name} says their skilled teams are stretched thin. City needs more grads before this stock flies."),
+                2 => v == 0
+                    ? MarketText.Get($"刚路过 {name} 厂区大门，拉货的大卡车都没几辆，听说上游断料了，怪不得走势这么软……",
+                        $"Drove past {name}'s plant—barely any cargo trucks at the dock. Supply crunch explains the weak chart.")
+                    : MarketText.Get($"听说 {name} 仓库原料见底了，机器开不满工时，这期利润率肯定要打折！",
+                        $"Word is {name}'s raw-material bins are running dry—no way margins survive idle shifts."),
+                3 => v == 0
+                    ? MarketText.Get($"周末去 {name} 逛了一圈，店里导购比顾客还多，这草根调研完我回来就把持仓减了。",
+                        $"Stopped by {name} this weekend and clerks outnumbered shoppers—cut half my position as soon as I got home.")
+                    : MarketText.Get($"经过 {name} 门口冷冷清清的，隔壁店倒是在排队，感觉消费风向有点变啊。",
+                        $"{name} looked empty while the place next door had a line. Retail traffic might be rotating away."),
+                4 => v == 0
+                    ? MarketText.Get($"{name} 写字楼连网络都卡得半天打不开系统，员工都在摸鱼等转圈，还吹什么效率龙头？",
+                        $"Internet is crawling over at {name}'s office—staff are staring at loading spinners while management hypes growth!")
+                    : MarketText.Get($"刚去 {name} 办事，扫码下单转半天转不出来，城里电信基站再不升级真耽误企业挣钱。",
+                        $"Tried checking out at {name} and the terminal froze twice. Spotty telecom is literally costing them sales."),
+                5 => v == 0
+                    ? MarketText.Get($"{name} 门口垃圾都快堆到招牌上了，路人全捂着鼻子绕道走，股价能好看才怪！",
+                        $"Trash is piling up right by {name}'s front sign—people are crossing the street to avoid it. Bad look for shareholders!")
+                    : MarketText.Get($"经过 {name} 后巷全是没清运的废料箱，环卫再不跟上，这家口碑和客流都得掉。",
+                        $"Alley behind {name} is packed with uncollected bins. Hard to stay bullish when garbage hurts foot traffic."),
+                6 => v == 0
+                    ? MarketText.Get($"听在 {name} 做财务的邻居吐槽，合同和发票在邮局堵了半个月，回款慢得要命！",
+                        $"Neighbor in {name}'s finance team says invoices and contracts have been stuck in the mail for days!")
+                    : MarketText.Get($"{name} 的业务单据老是被邮政延误，这年头收个对账单都像等快递盲盒。",
+                        $"Postal delays are bottlenecking {name}'s billing and paperwork—feels like waiting on mystery boxes just to settle orders."),
+                7 => v == 0
+                    ? MarketText.Get($"听说 {name} 车间一多半人请了病假，这波流感顺着生产线直接把股价也给带感冒了……",
+                        $"Heard half the shift at {name} called in sick—looks like the flu bug hit their share price too.")
+                    : MarketText.Get($"今天去 {name} 窗口只开了一个，店员说同事全病倒了，短期营收怕是要打个折。",
+                        $"Only one counter open at {name} today—staff are out sick everywhere. Near-term revenue is bound to take a dent."),
+                8 => v == 0
+                    ? MarketText.Get($"早上拼车碰到 {name} 员工吐槽了一路，内部怨气这么重，短线我是不敢重仓了。",
+                        $"Shared a ride with a {name} worker who vented the whole commute—morale sounds rough, keeping my position small.")
+                    : MarketText.Get($"在 {name} 干活的同学说大伙儿士气低得很，干活磨洋工，基本面看着有点悬啊。",
+                        $"Heard morale inside {name} is in the dumps—when staff check out mentally, earnings usually follow."),
+                _ => string.Empty
+            };
+        }
+
+        private string PickEverydayChatter(out string listingId, out string key)
+        {
+            listingId = string.Empty;
+            key = "daily/" + (sampleCounter % 6);
+
+            Listing topGainer = null;
+            double bestMove = 0.015;
+            Listing haltedHeld = null;
+            Listing dividendStar = null;
+            long bestProfit = 0;
+            Listing bleeder = null;
+            long worstLoss = 0;
+
+            foreach (Listing item in Book.Listings)
+            {
+                if (!item.Active)
+                {
+                    if (item.Status == ListingStatus.Halted && (item.Shares > 0 || HasRiskPosition(item)))
+                        haltedHeld ??= item;
+                    continue;
+                }
+                if (item.History.Count > 0 && item.History[item.History.Count - 1].Open > 0)
+                {
+                    double move = (item.Price - item.History[item.History.Count - 1].Open) / (double)item.History[item.History.Count - 1].Open;
+                    if (move > bestMove) { bestMove = move; topGainer = item; }
+                }
+                if (item.ReportingLocations > 0)
+                {
+                    if (item.Profit > bestProfit) { bestProfit = item.Profit; dividendStar = item; }
+                    if (item.Profit < worstLoss) { worstLoss = item.Profit; bleeder = item; }
+                }
+            }
+
+            int slot = sampleCounter % 6;
+            if (slot == 0 && topGainer != null)
+            {
+                listingId = topGainer.Id;
+                key = "daily-top/" + topGainer.Id;
+                return MarketText.Get($"连楼下卖早点的老板都在打听 {topGainer.DisplayName} 还能不能追，我是不是该先落袋一半了？",
+                    $"Even the breakfast cart guy asked if {topGainer.DisplayName} still has room to run—might be time to lock in half!");
+            }
+            if (slot == 1 && haltedHeld != null)
+            {
+                listingId = haltedHeld.Id;
+                key = "daily-halt/" + haltedHeld.Id;
+                return MarketText.Get($"{haltedHeld.DisplayName} 到底啥时候复牌啊，我那点私房钱全锁在里头动弹不得！",
+                    $"When is {haltedHeld.DisplayName} resuming trading?! Half my rainy-day stash is frozen in there!");
+            }
+            if (slot == 2 && bleeder != null)
+            {
+                listingId = bleeder.Id;
+                key = "daily-loss/" + bleeder.Id;
+                return MarketText.Get($"买 {bleeder.DisplayName} 的时候以为抄在半山腰，没想到地下居然还有十八层……",
+                    $"Thought I bought the dip on {bleeder.DisplayName} halfway down—turns out there was a basement under the basement.");
+            }
+            if (slot == 3 && dividendStar != null)
+            {
+                listingId = dividendStar.Id;
+                key = "daily-div/" + dividendStar.Id;
+                return MarketText.Get($"刚发工资不敢乱折腾，定投点 {dividendStar.DisplayName} 稳稳吃月度分红，主打一个省心。",
+                    $"Payday hit—skipping the hype and parking a bit in {dividendStar.DisplayName} for steady monthly dividends.");
+            }
+            if (slot == 4)
+            {
+                return MarketText.Get("午休躲茶水间偷偷刷了眼盘面，还好今天大盘没跳水，下午安心回去搬砖！",
+                    "Sneaked a peek at the market in the breakroom—no sudden crash today, back to work in peace.");
+            }
+            return MarketText.Get("刚才打车，司机师傅拍着方向盘给我分析半天全市牛熊周期，听得我差点直接开仓……",
+                "Taxi driver spent the whole ride breaking down city sector rotations—almost placed a trade before stepping out!");
         }
 
         private bool TryPickResidentSpeaker(out Entity household, out string senderName)

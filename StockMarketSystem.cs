@@ -312,6 +312,7 @@ namespace CityStockMarket
                 Renters = GetComponentTypeHandle<PropertyRenter>(true),
                 WorkProviders = GetComponentTypeHandle<WorkProvider>(true),
                 Statistics = GetComponentTypeHandle<CompanyStatisticData>(true),
+                CompanyAlerts = GetComponentTypeHandle<CompanyNotifications>(true),
                 Employees = GetBufferTypeHandle<Employee>(true),
                 Commercial = GetComponentTypeHandle<CommercialCompany>(true),
                 Office = GetComponentTypeHandle<OfficeCompany>(true),
@@ -327,6 +328,7 @@ namespace CityStockMarket
                 Fires = GetComponentLookup<OnFire>(true),
                 Electricity = GetComponentLookup<ElectricityConsumer>(true),
                 Water = GetComponentLookup<WaterConsumer>(true),
+                Efficiencies = GetBufferLookup<Efficiency>(true),
                 TaxRates = taxSnapshot,
                 Brands = results,
                 Industries = productResults,
@@ -473,7 +475,7 @@ namespace CityStockMarket
                 {
                     int year = closedMonth / MarketHistory.MonthScale;
                     int period = closedMonth % MarketHistory.MonthScale;
-                    News.PublishEvent("dividend", null, MarketText.Get($"分红到账　{year}年{period}月 {dividend.PaidStocks:N0} 只持仓合计派息 ₡{dividend.PaidCents / 100m:N2}，已入投资账户", $"Dividends credited · {year}/{period}: {dividend.PaidStocks:N0} holdings paid ₡{dividend.PaidCents / 100m:N2} into the investment account."), 100, true);
+                    News.PublishEvent("dividend", null, MarketText.Get($"【分红派息】{year}年{period}月结算落地：{dividend.PaidStocks:N0} 只盈利持仓合计派现 ₡{dividend.PaidCents / 100m:N2}，已入账投资账户", $"Dividends paid · {year}/{period}: {dividend.PaidStocks:N0} profitable holdings distributed ₡{dividend.PaidCents / 100m:N2} to your account."), 100, true);
                 }
             }
             CheckRiskPositions();
@@ -516,7 +518,7 @@ namespace CityStockMarket
                     if (listing.Workers > newest.Workers || (listing.Workers == newest.Workers && string.CompareOrdinal(listing.Id, newest.Id) < 0))
                         newest = listing;
                 }
-                News.PublishEvent("ipo", newest.Id, MarketText.Get($"新股上市　{newest.DisplayName} 达到上市规模，正式登陆交易所（代码 {newest.Ticker}）", $"New listing · {newest.DisplayName} qualified and joined the exchange (ticker {newest.Ticker})."), 90, true);
+                News.PublishEvent("ipo", newest.Id, MarketText.Get($"【新股鸣锣】{newest.DisplayName} 达标挂牌，今日正式登陆本地交易所（代码 {newest.Ticker}）", $"IPO bell · {newest.DisplayName} debuted on the exchange today (ticker {newest.Ticker})."), 90, true);
                 RecordPolicySentimentBoost(1.5);
             }
             if (History.CurrentValid)
@@ -524,7 +526,7 @@ namespace CityStockMarket
                 int current = History.Recent[History.Recent.Count - 1].Value;
                 int threshold = milestones.ObserveIndex(current);
                 if (threshold > 0)
-                    News.PublishEvent("index", null, MarketText.Get($"综指里程碑　城市综指突破 {threshold:N0} 点大关（最新 {current / 100m:N2}）", $"Index milestone · The city index passed {threshold:N0} points (latest: {current / 100m:N2})."), 94, true);
+                    News.PublishEvent("index", null, MarketText.Get($"【综指新高】城市综指历史性站上 {threshold:N0} 点整数关口（报 {current / 100m:N2}）", $"Index milestone · City Index broke above {threshold:N0} points (last {current / 100m:N2})."), 94, true);
             }
             int stage = MarketStage;
             if ((!History.HasBaseline || History.CurrentValid) && milestones.ObserveStage(stage))
@@ -536,7 +538,7 @@ namespace CityStockMarket
                     2 => MarketText.Get("成长城市", "growing market"),
                     _ => MarketText.Get("初创市场", "emerging market")
                 };
-                News.PublishEvent("stage", null, MarketText.Get($"市场升级　本地交易所迈入「{stageName}」阶段", $"Market upgrade · The exchange is now a {stageName}."), 92, true);
+                News.PublishEvent("stage", null, MarketText.Get($"【交易所扩容】市场能级跃升！本地交易所正式迈入「{stageName}」", $"Market upgrade · The city exchange officially entered the {stageName} tier."), 92, true);
             }
         }
 
@@ -798,6 +800,14 @@ namespace CityStockMarket
             listing.CurrentBurningLocations = statistics.BurningLocations;
             listing.CurrentPowerOutLocations = statistics.PowerOutLocations;
             listing.CurrentWaterOutLocations = statistics.WaterOutLocations;
+            listing.CurrentHighEdShortageLocations = statistics.HighEdShortageLocations;
+            listing.CurrentMaterialShortageLocations = statistics.MaterialShortageLocations;
+            listing.CurrentLowCustomerLocations = statistics.LowCustomerLocations;
+            listing.CurrentTelecomIssueLocations = statistics.TelecomIssueLocations;
+            listing.CurrentGarbageIssueLocations = statistics.GarbageIssueLocations;
+            listing.CurrentMailIssueLocations = statistics.MailIssueLocations;
+            listing.CurrentSickStaffLocations = statistics.SickStaffLocations;
+            listing.CurrentLowMoraleLocations = statistics.LowMoraleLocations;
 
             ValuationEstimate? estimate = EstimateListing(statistics, listing.Locations, listing.Workers, listing.EffectiveTaxRate);
 

@@ -183,8 +183,8 @@ namespace CityStockMarket
             RecordPolicySentimentBoost(2.2, 1.5);
             if (Mod.ShowNewsTicker)
                 News.PublishPolicy(id, fromTreasury
-                    ? MarketText.Get($"政策快讯　市政府批准动用市财政向 {listing.DisplayName} 定向投资 ₡{payment:N0}", $"City policy · The treasury funded {listing.DisplayName} with ₡{payment:N0}.")
-                    : MarketText.Get($"政策快讯　城市投资账户向 {listing.DisplayName} 定向投资 ₡{payment:N0}", $"City policy · The investment account funded {listing.DisplayName} with ₡{payment:N0}."));
+                    ? MarketText.Get($"【定向注资】市政厅动用市财政向 {listing.DisplayName} 输血 ₡{payment:N0}，纾困措施落地", $"Treasury relief · City Hall injected ₡{payment:N0} into {listing.DisplayName} from municipal funds.")
+                    : MarketText.Get($"【定向注资】城市投资账户向 {listing.DisplayName} 拨付 ₡{payment:N0}，支援营业点周转", $"Capital relief · The investment fund injected ₡{payment:N0} into {listing.DisplayName}."));
             Revision++;
             Mod.Log.Info($"定向投资付款 品牌={id} 营业点={recipient.Property.Index} 帧={frame} 金额={payment} 来源={receipt.FromTreasury} 企业现金={companyCash}→{receipt.After}。");
             return MarketText.Get($"已向 {listing.DisplayName} 的一处营业点拨付 ₡{payment:N0}。", $"Funded a {listing.DisplayName} location with ₡{payment:N0}.");
@@ -253,7 +253,7 @@ namespace CityStockMarket
                 turnaroundChatterBrand = listing.DisplayName;
                 RecordPolicySentimentBoost(1.8);
                 News.PublishEvent("turnaround/" + entry.Key, entry.Key,
-                    MarketText.Get($"经营转正　{listing.DisplayName} 最新采样录得正利润 ₡{listing.Profit:N0}（拨款前最近有效品牌利润为负）", $"Return to profitability · {listing.DisplayName} recorded ₡{listing.Profit:N0} in profit. Its last valid pre-funding sample showed a loss."), 96, true);
+                    MarketText.Get($"【扭亏摘帽】获定向注资后 {listing.DisplayName} 经营回暖，单期盈利 ₡{listing.Profit:N0}", $"Turnaround · Following capital relief, {listing.DisplayName} swung back to ₡{listing.Profit:N0} in profit."), 96, true);
             }
         }
 

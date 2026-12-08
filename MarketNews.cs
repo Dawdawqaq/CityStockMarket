@@ -139,7 +139,7 @@ namespace CityStockMarket
                     }
                     if (CanPublish(listing.Id, CompanyCooldown))
                     {
-                        Candidate best = ForCompany(listing, before, current, move, hint);
+                        Candidate best = ForCompany(listing, before, current, move, hint, sampleNumber);
                         if (best.Text != null) candidates.Add(best);
                     }
                 }
@@ -251,9 +251,10 @@ namespace CityStockMarket
         private bool CanPublish(string key, int cooldown) =>
             !lastPublished.TryGetValue(key, out int last) || sampleNumber - last >= cooldown;
 
-        private static Candidate ForCompany(Listing listing, Sample before, Sample current, double priceMove, ValuationHint hint)
+        private static Candidate ForCompany(Listing listing, Sample before, Sample current, double priceMove, ValuationHint hint, int sampleNumber)
         {
             string name = listing.DisplayName;
+            int v = (sampleNumber + listing.Ticker) % 3;
             var best = new Candidate { Key = listing.Id, Kind = KindFinance, ListingId = listing.Id, ChirperEligible = true };
             void Offer(string text, double priority)
             {
@@ -266,23 +267,62 @@ namespace CityStockMarket
             {
                 double gap = current.Margin.Value - before.Margin.Value;
                 if (Math.Abs(gap) >= .08)
-                    Offer(MarketText.Get($"业绩动向　{name} 统计利润率录得 {Rate(current.Margin.Value)}（前值 {Rate(before.Margin.Value)}）", $"Earnings · {name} reported a {Rate(current.Margin.Value)} margin (previously {Rate(before.Margin.Value)})."), 58 + Math.Min(30, Math.Abs(gap) * 100));
+                {
+                    string earningsText = gap > 0
+                        ? v switch
+                        {
+                            0 => MarketText.Get($"【盈利走阔】{name} 经营利润率升至 {Rate(current.Margin.Value)}，盈利能力较前期（{Rate(before.Margin.Value)}）明显改善",
+                                $"Margin expansion · {name} lifted operating margin to {Rate(current.Margin.Value)} (from {Rate(before.Margin.Value)})."),
+                            1 => MarketText.Get($"【业绩向好】{name} 利润率跃升至 {Rate(current.Margin.Value)}，基本面动能持续释放",
+                                $"Earnings strength · {name} posted a {Rate(current.Margin.Value)} margin as profitability accelerated."),
+                            _ => MarketText.Get($"【财讯速递】{name} 单期利润率攀升至 {Rate(current.Margin.Value)}，机构关注度升温",
+                                $"Margins up · {name} reached a {Rate(current.Margin.Value)} margin, drawing analyst attention.")
+                        }
+                        : v switch
+                        {
+                            0 => MarketText.Get($"【利润承压】{name} 经营利润率回落至 {Rate(current.Margin.Value)}（前期 {Rate(before.Margin.Value)}），成本压力显现",
+                                $"Margin squeeze · {name} slipped to a {Rate(current.Margin.Value)} margin (was {Rate(before.Margin.Value)})."),
+                            1 => MarketText.Get($"【盈利收缩】{name} 利润率下滑至 {Rate(current.Margin.Value)}，短期基本面面临考验",
+                                $"Earnings pressure · {name}'s margin fell to {Rate(current.Margin.Value)}, testing near-term guidance."),
+                            _ => MarketText.Get($"【经营警示】{name} 利润率降至 {Rate(current.Margin.Value)}，资金关注其盈利修复节奏",
+                                $"Margin watch · {name} dropped to a {Rate(current.Margin.Value)} margin; market eyes recovery pace.")
+                        };
+                    Offer(earningsText, 58 + Math.Min(30, Math.Abs(gap) * 100));
+                }
                 double valuationMove = Change(before.FairPrice, current.FairPrice);
                 if (hint != ValuationHint.None && Math.Abs(valuationMove) >= .05)
                 {
                     string direction = valuationMove > 0 ? "上调" : "下调";
                     if (hint == ValuationHint.Band)
-                        Offer(MarketText.Get($"研报关注　{name} 机构展望偏{(valuationMove > 0 ? "正面" : "谨慎")}", $"Research · Analysts are {(valuationMove > 0 ? "positive" : "cautious")} on {name}."), 56 + Math.Min(30, Math.Abs(valuationMove) * 175));
+                    {
+                        Offer(valuationMove > 0
+                            ? MarketText.Get($"【研报评级】券商研报看好 {name} 经营韧性，机构展望转为偏正面", $"Analyst note · Street desks turn positive on {name}'s operating outlook.")
+                            : MarketText.Get($"【研报提示】机构对 {name} 估值持谨慎态度，提示留意经营波动风险", $"Analyst note · Street desks take a cautious stance on {name}."),
+                            56 + Math.Min(30, Math.Abs(valuationMove) * 175));
+                    }
                     else
-                        Offer(MarketText.Get($"估值{direction}　{name} 最新参考估值{direction} {Rate(Math.Abs(valuationMove))}", $"Valuation · {name} fair value {(valuationMove > 0 ? "rose" : "fell")} {Rate(Math.Abs(valuationMove))}."), 56 + Math.Min(30, Math.Abs(valuationMove) * 175));
+                    {
+                        Offer(MarketText.Get($"【估值重估】{name} 内在参考估值{direction} {Rate(Math.Abs(valuationMove))}，二级市场定价同步校准",
+                            $"Fair value · {name}'s intrinsic estimate {(valuationMove > 0 ? "rose" : "fell")} {Rate(Math.Abs(valuationMove))}."),
+                            56 + Math.Min(30, Math.Abs(valuationMove) * 175));
+                    }
                 }
             }
 
             int locations = current.Locations - before.Locations;
             if (locations != 0 && (Math.Abs(locations) >= 2 || Math.Abs(locations) >= .10 * before.Locations))
             {
-                string headline = locations > 0 ? MarketText.Get($"规模扩张　{name} 扩大布局，营业点由 {before.Locations} 增至 {current.Locations} 处", $"Expansion · {name} grew from {before.Locations} to {current.Locations} locations.")
-                    : MarketText.Get($"规模收缩　{name} 收缩布局，营业点由 {before.Locations} 减至 {current.Locations} 处", $"Contraction · {name} shrank from {before.Locations} to {current.Locations} locations.");
+                string headline = locations > 0
+                    ? (v == 0
+                        ? MarketText.Get($"【加速扩店】{name} 线下版图扩至 {current.Locations} 处（新增 {locations} 处），门店扩张势头强劲",
+                            $"Expansion · {name} opened {locations} new site(s), reaching {current.Locations} locations citywide.")
+                        : MarketText.Get($"【版图扩容】{name} 营业点由 {before.Locations} 增至 {current.Locations} 处，市占率有望抬升",
+                            $"Footprint growth · {name} scaled from {before.Locations} to {current.Locations} operating sites."))
+                    : (v == 0
+                        ? MarketText.Get($"【网点收缩】{name} 关停部分网点，营业点缩减至 {current.Locations} 处（原 {before.Locations} 处）",
+                            $"Store closures · {name} trimmed its footprint from {before.Locations} to {current.Locations} sites.")
+                        : MarketText.Get($"【缩表瘦身】{name} 缩减经营规模，在营网点净减少 {-locations} 处",
+                            $"Downsizing · {name} scaled back operations by {-locations} site(s)."));
                 Offer(headline, 53 + Math.Min(28, Math.Abs(locations) * 8));
             }
 
@@ -292,11 +332,39 @@ namespace CityStockMarket
                 double currentFill = (double)current.Workers / current.Capacity;
                 double drop = previousFill - currentFill;
                 if (drop >= .08 && currentFill <= .80)
-                    Offer(MarketText.Get($"用工警报　{name} 用工偏紧，在岗率回落至 {Rate(currentFill)}（{current.Workers}/{current.Capacity}）", $"Staffing alert · {name} fell to a {Rate(currentFill)} fill rate ({current.Workers}/{current.Capacity})."), 62 + Math.Min(24, drop * 145));
+                {
+                    Offer(v == 0
+                        ? MarketText.Get($"【招工吃紧】{name} 多处网点出现用工缺口，满员率回落至 {Rate(currentFill)}（{current.Workers}/{current.Capacity}）",
+                            $"Labor crunch · {name}'s staffing fill rate dropped to {Rate(currentFill)} ({current.Workers}/{current.Capacity}).")
+                        : MarketText.Get($"【用工警报】{name} 在岗人手偏紧（{current.Workers}/{current.Capacity}），短期产能释放或受掣肘",
+                            $"Staffing alert · {name} faces worker shortages ({current.Workers}/{current.Capacity}), capping output."),
+                        62 + Math.Min(24, drop * 145));
+                }
             }
 
             if (Math.Abs(priceMove) >= .05)
-                Offer(MarketText.Get($"股价异动　{name} 股价{(priceMove > 0 ? "走强，本轮上涨" : "承压，本轮下跌")} {Rate(Math.Abs(priceMove))}", $"Price move · {name} {(priceMove > 0 ? "rose" : "fell")} {Rate(Math.Abs(priceMove))}."), 54 + Math.Min(32, Math.Abs(priceMove) * 180));
+            {
+                string priceText = priceMove > 0
+                    ? v switch
+                    {
+                        0 => MarketText.Get($"【盘中异动】{name} 放量拉升 +{Rate(priceMove)}，买盘承接踊跃",
+                            $"Tape mover · {name} rallied +{Rate(priceMove)} on active buying."),
+                        1 => MarketText.Get($"【资金抢筹】{name} 短线冲高 +{Rate(priceMove)}，场内做多情绪升温",
+                            $"Momentum · Buyers chased {name} up +{Rate(priceMove)} this cycle."),
+                        _ => MarketText.Get($"【走强领跑】{name} 股价攀升 {Rate(priceMove)}，交投活跃度明显抬升",
+                            $"Breakout · {name} climbed {Rate(priceMove)} as turnover picked up.")
+                    }
+                    : v switch
+                    {
+                        0 => MarketText.Get($"【盘面承压】{name} 短线下挫 −{Rate(Math.Abs(priceMove))}，场内抛压集中释放",
+                            $"Sell-off · {name} slid −{Rate(Math.Abs(priceMove))} under heavy supply."),
+                        1 => MarketText.Get($"【股价回吐】{name} 本轮走低 {Rate(Math.Abs(priceMove))}，资金避险减持",
+                            $"Pullback · {name} dropped {Rate(Math.Abs(priceMove))} as funds trimmed exposure."),
+                        _ => MarketText.Get($"【走势偏弱】{name} 震荡下行 {Rate(Math.Abs(priceMove))}，多空分歧加剧",
+                            $"Weak tape · {name} fell {Rate(Math.Abs(priceMove))} amid choppy trading.")
+                    };
+                Offer(priceText, 54 + Math.Min(32, Math.Abs(priceMove) * 180));
+            }
             return best;
         }
 
@@ -315,8 +383,15 @@ namespace CityStockMarket
 
             const string key = "sector/rotation";
             if (strongest >= 0 && high >= .02 && high - low >= .035 && CanPublish(key, SectorCooldown))
-                candidates.Add(new Candidate { Key = key, Kind = KindFinance, Text = MarketText.Get($"板块轮动　{sectorNames[strongest]}板块领涨，上市股平均上涨 {Rate(high)}", $"Sector rotation · {sectorNamesEnglish[strongest]} led with a mean gain of {Rate(high)} among listings."),
+            {
+                string text = (sampleNumber % 2) == 0
+                    ? MarketText.Get($"【板块轮动】{sectorNames[strongest]}板块全线领涨，成分股平均走高 {Rate(high)}",
+                        $"Sector rotation · {sectorNamesEnglish[strongest]} led the board, averaging +{Rate(high)}.")
+                    : MarketText.Get($"【主线切换】资金集中流向{sectorNames[strongest]}板块，板块均涨 {Rate(high)}",
+                        $"Capital flow · Funds rotated into {sectorNamesEnglish[strongest]}, lifting constituents +{Rate(high)} on average.");
+                candidates.Add(new Candidate { Key = key, Kind = KindFinance, Text = text,
                     Priority = 57 + Math.Min(24, (high - low) * 185), ChirperEligible = true });
+            }
         }
 
         private static double Change(int before, int after) => before > 0 ? (after - before) / (double)before : 0;

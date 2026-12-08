@@ -49,6 +49,14 @@ namespace CityStockMarket
         internal int BurningLocations;
         internal int PowerOutLocations;
         internal int WaterOutLocations;
+        internal int HighEdShortageLocations;
+        internal int MaterialShortageLocations;
+        internal int LowCustomerLocations;
+        internal int TelecomIssueLocations;
+        internal int GarbageIssueLocations;
+        internal int MailIssueLocations;
+        internal int SickStaffLocations;
+        internal int LowMoraleLocations;
     }
 
     internal readonly struct BranchKey : IEquatable<BranchKey>
@@ -79,6 +87,7 @@ namespace CityStockMarket
         [ReadOnly] internal ComponentTypeHandle<PropertyRenter> Renters;
         [ReadOnly] internal ComponentTypeHandle<WorkProvider> WorkProviders;
         [ReadOnly] internal ComponentTypeHandle<CompanyStatisticData> Statistics;
+        [ReadOnly] internal ComponentTypeHandle<CompanyNotifications> CompanyAlerts;
         [ReadOnly] internal BufferTypeHandle<Employee> Employees;
         [ReadOnly] internal ComponentTypeHandle<CommercialCompany> Commercial;
         [ReadOnly] internal ComponentTypeHandle<OfficeCompany> Office;
@@ -94,6 +103,7 @@ namespace CityStockMarket
         [ReadOnly] internal ComponentLookup<OnFire> Fires;
         [ReadOnly] internal ComponentLookup<ElectricityConsumer> Electricity;
         [ReadOnly] internal ComponentLookup<WaterConsumer> Water;
+        [ReadOnly] internal BufferLookup<Efficiency> Efficiencies;
         [ReadOnly] internal NativeArray<int> TaxRates;
         internal NativeParallelHashSet<Entity> ActiveBrands;
         internal NativeParallelHashMap<Entity, BrandStatistics> Brands;
@@ -107,6 +117,7 @@ namespace CityStockMarket
             var workplaces = chunk.GetNativeArray(ref WorkProviders);
             var employees = chunk.GetBufferAccessor(ref Employees);
             var statistics = chunk.GetNativeArray(ref Statistics);
+            var companyAlerts = chunk.GetNativeArray(ref CompanyAlerts);
             var prefabRefs = chunk.GetNativeArray(ref Prefabs);
             bool isStorage = chunk.Has(ref Storage);
             bool isExtractor = chunk.Has(ref Extractor);
@@ -166,6 +177,48 @@ namespace CityStockMarket
                      (water.m_FulfilledFresh < water.m_WantedConsumption && water.m_FreshCooldownCounter >= 4) ||
                      (water.m_FulfilledSewage < water.m_WantedConsumption && water.m_SewageCooldownCounter >= 4)))
                     aggregate.WaterOutLocations++;
+                if (workplaces[index].m_EducatedNotificationEntity != Entity.Null)
+                    aggregate.HighEdShortageLocations++;
+                bool hasMaterialShortage = companyAlerts.IsCreated && companyAlerts[index].m_NoInputEntity != Entity.Null;
+                if (companyAlerts.IsCreated && companyAlerts[index].m_NoCustomersEntity != Entity.Null)
+                    aggregate.LowCustomerLocations++;
+                if (Efficiencies.TryGetBuffer(property, out var effBuffer))
+                {
+                    bool hasTelecom = false, hasGarbage = false, hasMail = false, hasSick = false, hasMorale = false;
+                    for (int e = 0; e < effBuffer.Length; e++)
+                    {
+                        Efficiency item = effBuffer[e];
+                        switch (item.m_Factor)
+                        {
+                            case EfficiencyFactor.MaterialSupply:
+                            case EfficiencyFactor.LackResources:
+                                if (item.m_Efficiency < 0.95f) hasMaterialShortage = true;
+                                break;
+                            case EfficiencyFactor.Telecom:
+                                if (item.m_Efficiency < 0.95f) hasTelecom = true;
+                                break;
+                            case EfficiencyFactor.Garbage:
+                                if (item.m_Efficiency < 0.95f) hasGarbage = true;
+                                break;
+                            case EfficiencyFactor.Mail:
+                                if (item.m_Efficiency < 0.95f) hasMail = true;
+                                break;
+                            case EfficiencyFactor.SickEmployees:
+                                if (item.m_Efficiency < 0.92f) hasSick = true;
+                                break;
+                            case EfficiencyFactor.EmployeeHappiness:
+                                if (item.m_Efficiency < 0.92f) hasMorale = true;
+                                break;
+                        }
+                    }
+                    if (hasTelecom) aggregate.TelecomIssueLocations++;
+                    if (hasGarbage) aggregate.GarbageIssueLocations++;
+                    if (hasMail) aggregate.MailIssueLocations++;
+                    if (hasSick) aggregate.SickStaffLocations++;
+                    if (hasMorale) aggregate.LowMoraleLocations++;
+                }
+                if (hasMaterialShortage)
+                    aggregate.MaterialShortageLocations++;
                 if (statistics.IsCreated && statistics[index].m_Income > 0)
                 {
                     aggregate.Income += statistics[index].m_Income;
