@@ -1,4 +1,4 @@
-import { positionOpeningDebit, RegulatoryInquiryBanner, ResidentFundPanel, RiskOrderSection, type FinanceState, type RegulatoryState, type RiskPosition } from "./ChaosPanel";
+import { positionOpeningDebit, RegulatoryInquiryBanner, RiskOrderSection, type FinanceState, type RegulatoryState, type RiskPosition } from "./ChaosPanel";
 import { marketText, MarketLanguage, MarketText, useMarketText } from "./i18n";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -145,6 +145,13 @@ interface TreasuryState {
     returnable: number;
     investmentRoom: number;
     max: number;
+    loanAmount?: number;
+    creditLimit?: number;
+    debtRatio?: number;
+    dailyInterestRate?: number;
+    dailyPayment?: number;
+    creditTier?: number;
+    financeFeeBps?: number;
 }
 
 interface StockChart { id: string; bars: PriceBar[] }
@@ -367,7 +374,7 @@ function MarketWindow({ close, companyRequest }: { close: () => void; companyReq
     const riskByTicker = useMemo(() => new Map(riskPositions.map(item => [item.ticker, item])), [riskPositions]);
     const { industries, sampled, localBrands, listingLimit, ipoThreshold, selectionMode, quotas } = overview;
     const businessMix = useMemo(() => getBusinessMix(overview.businesses), [overview.businesses]);
-    const [manualView, setView] = useState<"market" | "portfolio" | "treasury" | "index" | "ipo" | "chaos" | null>(null);
+    const [manualView, setView] = useState<"market" | "portfolio" | "treasury" | "index" | "ipo" | null>(null);
     const view = manualView ?? (presentation.view === 1 ? "index" : presentation.view === 2 ? "portfolio" : "market");
     const [indexSubView, setIndexSubView] = useState<"overview" | "industries">("overview");
     const [directoryWatchedOnly, setDirectoryWatchedOnly] = useState(false);
@@ -443,7 +450,7 @@ function MarketWindow({ close, companyRequest }: { close: () => void; companyReq
     const listingHint = t("新增上市目标上限 {0} 只。非仓储品牌须{1}。{2}已有股票保留。", "Target for new listings: {0}. Brands outside warehousing need {1}. {2} Existing listings are retained.", listingLimit, thresholdHint, selectionHint);
     // 从筛选结果确定详情对象，防止行情排名变化时切换交易标的。
     const selected = portfolio ? selectedPortfolioRow?.listing : (filtered.find(item => item.id === selection) ?? filtered[0]);
-    const selectedId = treasury || indexView || ipoView || view === "chaos" ? "" : selected?.id ?? "";
+    const selectedId = treasury || indexView || ipoView ? "" : selected?.id ?? "";
     useEffect(() => { trigger(marketGroup, "selectChart", selectedId); }, [selectedId]);
     useEffect(() => {
         if (!pendingFocus || branchFocus.request !== pendingFocus.request) return;
@@ -534,7 +541,6 @@ function MarketWindow({ close, companyRequest }: { close: () => void; companyReq
                         }}>{t("持仓", "Portfolio")}</button>
                         <button className="csm-button csm-segment" type="button" aria-pressed={treasury} onClick={() => setView("treasury")}>{t("资金划转", "Transfers")}</button>
                         <button className="csm-button csm-segment" type="button" aria-pressed={ipoView} onClick={() => { setManagedListingId(""); setManagementInitialView(undefined); setManagementRequest(value => value + 1); setView("ipo"); }}>{t("企业管理", "Company management")}</button>
-                        <button className="csm-button csm-segment" type="button" aria-pressed={view === "chaos"} onClick={() => setView("chaos")}>{t("居民资金池", "Resident fund")}</button>
                     </nav>
                 </div>
                 <div className="csm-header-tools">
@@ -549,16 +555,7 @@ function MarketWindow({ close, companyRequest }: { close: () => void; companyReq
             {snapshot.regulatory?.inquiryActive && <RegulatoryInquiryBanner regulatory={snapshot.regulatory} formatMoney={money} />}
             <main className="csm-exchange-body">
                 {portfolio && <PortfolioSummary cash={cash} holdings={spotHoldings} riskPositions={riskPositions} />}
-                {view === "chaos" ? <ResidentFundPanel state={finance} formatMoney={money} openRiskPortfolio={() => {
-                        setPortfolioFilter("risk");
-                        const firstRisk = allPortfolioRows.find(row => row.kind === "risk");
-                        if (firstRisk?.risk) {
-                            setPortfolioKey(firstRisk.key);
-                            requestTradeMode(firstRisk.risk.isShort ? "short" : "margin");
-                        }
-                        setView("portfolio");
-                    }} />
-                    : ipoView ? <CompanyManagement key={managementRequest} initialListingId={managedListingId} initialView={managementInitialView} listings={listings} sectors={sectors}
+                {ipoView ? <CompanyManagement key={managementRequest} initialListingId={managedListingId} initialView={managementInitialView} listings={listings} sectors={sectors}
                     automatic={overview.manualIpo !== true} finance={finance} formatCash={wholeMoney} formatCount={count} formatPrice={money}
                     openHolding={(id, risk) => {
                         setPortfolioFilter("all");
@@ -735,7 +732,7 @@ function MarketWindow({ close, companyRequest }: { close: () => void; companyReq
                                 atListingLimit={listings.length >= (snapshot.hardListingLimit ?? 60)}
                                 slippageEnabled={Boolean(snapshot.regulationEnabled)}
                                 finance={finance} riskPosition={selected ? riskByTicker.get(selected.ticker) : undefined}
-                                modeSignal={tradeModeSignal} openFund={() => setView("chaos")} />}
+                                modeSignal={tradeModeSignal} />}
                     </div>
                 </div>}
             </main>
@@ -842,6 +839,49 @@ function TreasuryPanel({ cash, state, dividend, dividendsEnabled }: { cash: numb
                     <div role="status">{transferResult || t("本会话尚未划转", "No transfers this session")}</div>
                 </section>
                 <DividendReceipt dividend={dividend} enabled={dividendsEnabled} />
+                <MunicipalCreditCard state={state} />
+            </div>
+        </div>
+    </section>;
+}
+
+function MunicipalCreditCard({ state }: { state?: TreasuryState }) {
+    const t = useMarketText();
+    const creditLimit = state?.creditLimit ?? 0;
+    const loanAmount = state?.loanAmount ?? 0;
+    const debtRatio = state?.debtRatio ?? 0;
+    const dailyInterestRate = state?.dailyInterestRate ?? 0;
+    const dailyPayment = state?.dailyPayment ?? 0;
+    const creditTier = state?.creditTier ?? 0;
+    const feePct = ((state?.financeFeeBps ?? 50) / 100).toFixed(2);
+    const tierCode = creditTier === 0 ? "AAA" : creditTier === 1 ? "AA" : creditTier === 2 ? "A" : "BBB";
+    const tierLabel = creditTier === 0
+        ? t("AAA · 信用充裕", "AAA · Prime")
+        : creditTier === 1
+            ? t("AA · 负债可控", "AA · Moderate")
+            : creditTier === 2
+                ? t("A · 高负债预警", "A · Elevated")
+                : t("BBB · 财政承压", "BBB · Strained");
+    const tierTone = creditTier === 0 ? "active" : creditTier >= 2 ? "warning" : undefined;
+
+    return <section className="csm-account-receipt csm-surface" aria-label={t("市政信用与银行负债", "Municipal credit & bank debt")}>
+        <div className="csm-receipt-head">
+            <h3>{t("市政信用与银行负债", "Municipal credit & bank debt")}</h3>
+            <span className="csm-badge" data-tone={tierTone}>{tierLabel}</span>
+        </div>
+        <div className="csm-credit-rows">
+            <div className="csm-credit-row">
+                <span>{t("银行贷款 / 授信上限", "Bank loan / Limit")}</span>
+                <strong>{creditLimit > 0 || loanAmount > 0
+                    ? t("{0} / {1} ({2}%)", "{0} / {1} ({2}%)", wholeMoney(loanAmount), wholeMoney(creditLimit), debtRatio.toFixed(1))
+                    : t("当前无贷款", "No active loan")}</strong>
+            </div>
+            <div className="csm-credit-row">
+                <span>{t("日息支出 · 券商融资费率", "Daily interest · Broker fee")}</span>
+                <strong>{loanAmount > 0
+                    ? t("{0}% ({1}/日) · {2}% ({3})", "{0}% ({1}/d) · {2}% ({3})",
+                        dailyInterestRate.toFixed(2), wholeMoney(dailyPayment), feePct, tierCode)
+                    : t("0.00% · {0}% ({1})", "0.00% · {0}% ({1})", feePct, tierCode)}</strong>
             </div>
         </div>
     </section>;
@@ -1182,7 +1222,6 @@ type OrderTicketProps = Pick<Snapshot, "cash" | "cashLimit" | "commissionBasisPo
         finance?: FinanceState;
         riskPosition?: RiskPosition;
         modeSignal: { mode: TradeMode; seq: number };
-        openFund: () => void;
     };
 
 function commissionFor(notional: number, rate: number) {
@@ -1218,7 +1257,7 @@ function affordableShares(budget: number, price: number, rate: number, orderLimi
 }
 
 function OrderTicket({ listing, cash, cashLimit, commissionBasisPoints, orderLimit, positionLimit,
-    liquidationRecoveryPercent = 80, atListingLimit, slippageEnabled = false, finance, riskPosition, modeSignal, openFund }: OrderTicketProps) {
+    liquidationRecoveryPercent = 80, atListingLimit, slippageEnabled = false, finance, riskPosition, modeSignal }: OrderTicketProps) {
     const t = useMarketText();
     const chaosEnabled = Boolean(finance?.ready && finance.finite);
     const [mode, setMode] = useState<TradeMode>("spot");
@@ -1292,7 +1331,7 @@ function OrderTicket({ listing, cash, cashLimit, commissionBasisPoints, orderLim
         return <div className="csm-ticket">
             <RiskOrderSection mode={effectiveMode} listing={stock} state={finance} position={riskPosition}
                 cash={cash} commissionBps={commissionBasisPoints} formatMoney={money}
-                openFund={openFund} modeSwitcher={modeSwitcher} />
+                modeSwitcher={modeSwitcher} />
         </div>;
     }
 

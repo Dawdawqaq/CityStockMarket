@@ -1198,39 +1198,12 @@
 
 .csm-inline-stat { display: flex; flex-direction: row; align-items: center; }
 
-/* 进阶金融按职责分流：同位交易模式切换、统一持仓筛选、企业增发折叠条与居民资金池。 */
-.csm-chaos { display: flex; flex: 1 1 0; min-height: 0; min-width: 0; flex-direction: column; overflow: hidden; padding: 12rem 16rem; }
-.csm-chaos-summary { flex: 0 0 auto; }
-.csm-chaos-highlight { color: var(--csm-accent); }
-.csm-chaos-fund-status .csm-badge { margin-top: 2rem; }
-.csm-chaos-pool { display: flex; flex-direction: row; align-items: flex-start; flex: 1 1 0; min-height: 0; min-width: 0; overflow: auto; padding-top: 10rem; scrollbar-color: var(--csm-scroll-thumb) var(--csm-section); scrollbar-width: thin; }
-.csm-chaos-pool-controls { flex: 0 0 42%; min-width: 0; margin-right: 12rem; padding: 14rem 16rem; }
-.csm-chaos-pool-controls h2 { margin: 0 0 6rem; font-size: var(--csm-font-body); }
-.csm-chaos-pool-controls p { margin: 0 0 12rem; font-size: var(--csm-font-control); color: var(--csm-muted); }
-.csm-chaos-pool-controls .csm-status { margin-top: 8rem; }
-.csm-chaos-pool-actions { display: flex; flex-wrap: wrap; }
-.csm-chaos-pool-actions button { margin: 2rem 8rem 2rem 0; }
-.csm-chaos-pool-activity { flex: 1 1 0; min-width: 0; padding-left: 0; }
-.csm-chaos-card { padding: 14rem 16rem; }
-.csm-chaos-card + .csm-chaos-card { margin-top: 10rem; }
-.csm-chaos-card h3 { margin: 0 0 8rem; font-size: var(--csm-font-body); }
-.csm-chaos-card p { margin: 0 0 6rem; font-size: var(--csm-font-control); color: var(--csm-muted); }
-.csm-chaos-card p:last-child { margin-bottom: 0; }
-.csm-chaos-rules-list { display: flex; flex-direction: column; width: 100%; }
-.csm-chaos-rule-row {
-    display: flex;
-    flex-direction: row;
-    align-items: baseline;
-    justify-content: space-between;
-    padding: 6rem 0;
-    border-bottom: 1px solid transparent;
-    border-bottom-color: var(--csm-divider-soft);
-    font-size: var(--csm-font-caption);
-}
-.csm-chaos-rule-row:last-child { border-bottom-color: transparent; padding-bottom: 0; }
-.csm-chaos-rule-row span { color: var(--csm-muted); margin-right: 12rem; white-space: nowrap; flex: 0 0 auto; }
-.csm-chaos-rule-row strong { color: var(--csm-text); text-align: right; flex: 1 1 0; min-width: 0; }
+/* 进阶金融按职责分流：同位交易模式切换、统一持仓筛选、企业增发折叠条与市政信用摘要。 */
 .csm-chaos-inline-stat { display: flex; flex-direction: row; align-items: center; }
+.csm-credit-rows { display: flex; flex-direction: column; margin-top: 6rem; }
+.csm-credit-row { display: flex; flex-direction: row; align-items: baseline; justify-content: space-between; padding: 3rem 0; font-size: var(--csm-font-caption); }
+.csm-credit-row span { color: var(--csm-muted); margin-right: 10rem; white-space: nowrap; flex: 0 0 auto; }
+.csm-credit-row strong { color: var(--csm-text); text-align: right; flex: 1 1 0; min-width: 0; }
 
 .csm-ticket-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 4rem; }
 .csm-ticket-modes { display: flex; flex-direction: row; align-items: center; flex: 0 0 auto; }
@@ -1252,7 +1225,6 @@
 .csm-issue-presets small { margin-left: 4rem; color: var(--csm-muted); font-size: var(--csm-font-caption); }
 
 @media (max-width: 850px) {
-    .csm-chaos { padding: 8rem 12rem; }
     .csm-risk-metric-item { margin-right: 10rem; }
 }
 

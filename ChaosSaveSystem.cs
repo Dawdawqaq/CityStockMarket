@@ -10,17 +10,15 @@ namespace CityStockMarket
 {
     public sealed partial class ChaosSaveSystem : GameSystemBase, IDefaultSerializable
     {
-        private const int LedgerFormatVersion = 3;
+        private const int LedgerFormatVersion = 4;
+        private const int LegacyAccountLimit = 2_048;
 
         internal readonly Dictionary<int, RiskPosition> RiskPositions = new Dictionary<int, RiskPosition>();
-        internal readonly ResidentFund ResidentFund = new ResidentFund();
-        internal readonly Dictionary<Entity, long> ResidentAccounts = new Dictionary<Entity, long>(ResidentFund.AccountLimit);
         internal readonly HashSet<int> IssuedTickers = new HashSet<int>();
         internal readonly MarketSentimentState Sentiment = new MarketSentimentState();
         internal readonly RegulatoryState Regulatory = new RegulatoryState();
 
         internal long PendingPlayerCredit;
-        internal bool ResidentsInvesting;
         internal int IssueMonth;
         internal bool LoadFailed { get; private set; }
 
@@ -29,13 +27,10 @@ namespace CityStockMarket
         internal void Reset()
         {
             RiskPositions.Clear();
-            ResidentAccounts.Clear();
             IssuedTickers.Clear();
-            ResidentFund.Load(0, 0, 0);
             Sentiment.Reset();
             Regulatory.Reset();
             PendingPlayerCredit = 0;
-            ResidentsInvesting = false;
             IssueMonth = 0;
             LoadFailed = false;
         }
@@ -50,16 +45,6 @@ namespace CityStockMarket
                 throw new InvalidDataException("金融账本未能载入，已阻止覆盖存档。");
             writer.Write(LedgerFormatVersion);
             writer.Write(PendingPlayerCredit);
-            writer.Write((byte)(ResidentsInvesting ? 1 : 0));
-            writer.Write(ResidentFund.Cash);
-            writer.Write(ResidentFund.ForfeitedUnits);
-            writer.Write(ResidentAccounts.Count);
-            foreach (var entry in ResidentAccounts)
-            {
-                // 由原版存档系统重映射实体引用，避免用会被复用的实体编号识别家庭。
-                writer.Write(entry.Key);
-                writer.Write(entry.Value);
-            }
             writer.Write(RiskPositions.Count);
             foreach (var entry in RiskPositions)
             {
@@ -88,34 +73,27 @@ namespace CityStockMarket
             Reset();
             LoadFailed = true;
             reader.Read(out int version);
-            RequireLedgerSave(version == 1 || version == 2 || version == LedgerFormatVersion);
+            RequireLedgerSave(version >= 1 && version <= LedgerFormatVersion);
             reader.Read(out long pending);
-            reader.Read(out byte investing);
-            reader.Read(out long cash);
-            reader.Read(out long forfeited);
-            reader.Read(out int accountCount);
-            RequireLedgerSave(pending >= 0 && pending <= MarketBook.CashLimit && investing <= 1 &&
-                cash >= 0 && cash <= ResidentFund.CapitalLimit && forfeited >= 0 && forfeited <= ResidentFund.UnitLimit &&
-                accountCount >= 0 && accountCount <= ResidentFund.AccountLimit);
+            RequireLedgerSave(pending >= 0 && pending <= MarketBook.CashLimit);
 
-            long totalUnits = forfeited;
-            for (int i = 0; i < accountCount; i++)
+            if (version <= 3)
             {
-                reader.Read(out Entity household);
-                reader.Read(out long units);
-                RequireLedgerSave(units > 0 && units <= ResidentFund.UnitLimit - totalUnits);
-                totalUnits += units;
-                if (household == Entity.Null) forfeited += units;
-                else
+                // 跳过旧版测试存档的居民资金池字段，保持向前兼容。
+                reader.Read(out byte investing);
+                reader.Read(out long _);
+                reader.Read(out long _);
+                reader.Read(out int accountCount);
+                RequireLedgerSave(investing <= 1 && accountCount >= 0 && accountCount <= LegacyAccountLimit);
+                for (int i = 0; i < accountCount; i++)
                 {
-                    RequireLedgerSave(!ResidentAccounts.ContainsKey(household));
-                    ResidentAccounts.Add(household, units);
+                    reader.Read(out Entity _);
+                    reader.Read(out long _);
                 }
             }
 
             reader.Read(out int positionCount);
             RequireLedgerSave(positionCount >= 0 && positionCount <= MarketBook.ListingLimit);
-            long totalLoan = 0;
             for (int i = 0; i < positionCount; i++)
             {
                 reader.Read(out int ticker);
@@ -130,9 +108,7 @@ namespace CityStockMarket
                 var position = new RiskPosition(shares, price, fee, isShort == 1);
                 RequireLedgerSave(!RiskPositions.ContainsKey(ticker));
                 RiskPositions.Add(ticker, position);
-                totalLoan += position.Loan;
             }
-            RequireLedgerSave(cash + totalLoan <= ResidentFund.CapitalLimit && (totalUnits > 0 || cash + totalLoan == 0));
 
             reader.Read(out int month);
             reader.Read(out int issues);
@@ -173,8 +149,6 @@ namespace CityStockMarket
                 Regulatory.Reset();
             }
 
-            ResidentFund.Load(cash, totalUnits, forfeited);
-            ResidentsInvesting = investing == 1;
             PendingPlayerCredit = pending;
             IssueMonth = month;
             LoadFailed = false;

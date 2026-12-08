@@ -17,10 +17,7 @@ namespace CityStockMarket
 {
     public sealed partial class StockMarketSystem
     {
-        private const int ResidentSampleBudget = 96;
         private ChaosSaveSystem chaosSave;
-        private readonly List<Entity> closedResidentAccounts = new List<Entity>();
-        private readonly HashSet<Entity> residentContributedThisMonth = new HashSet<Entity>();
         private readonly int[] sectorLastTaxSample = new int[5];
         private readonly int[] sectorLastTaxDir = new int[5];
         private readonly long[] sectorRecentBullNotional = new long[5];
@@ -29,25 +26,18 @@ namespace CityStockMarket
         private readonly int[] sectorLastBearSample = new int[5];
         private EntityQuery residentQuery;
         private bool chaosConflict;
-        private int residentContributedMonth;
-        private int residentChunk;
-        private int residentOffset;
-        private int residentChatterCursor;
         private int sampleCounter;
         private int forcedLiquidationsThisSample;
-        private long residentPoolLostThisSample;
         private double policyBoostThisSample;
-        private int lastObservedResidentForfeitures;
-        private int lastObservedResidentRedemptions;
-        private long lastObservedResidentRedeemedCents;
+        private int lastObservedLoanAmount = -1;
+        private int lastDebtNewsSample = -20;
+        private int lastDebtTierAlerted;
+        private int lastTreasuryReturnSample = -100;
         private string riskNotice = string.Empty;
         private string turnaroundChatterBrand = string.Empty;
         private int stabilizationCooldownSamples;
-        private object residentSettlement;
 
         private Dictionary<int, RiskPosition> riskPositions => chaosSave.RiskPositions;
-        private ResidentFund residentFund => chaosSave.ResidentFund;
-        private Dictionary<Entity, long> residentAccounts => chaosSave.ResidentAccounts;
         private HashSet<int> issuedTickers => chaosSave.IssuedTickers;
         private MarketSentimentState sentiment => chaosSave.Sentiment;
         private RegulatoryState regulatory => chaosSave.Regulatory;
@@ -55,11 +45,6 @@ namespace CityStockMarket
         {
             get => chaosSave.PendingPlayerCredit;
             set => chaosSave.PendingPlayerCredit = value;
-        }
-        private bool residentsInvesting
-        {
-            get => chaosSave.ResidentsInvesting;
-            set => chaosSave.ResidentsInvesting = value;
         }
         private int issueMonth
         {
@@ -71,6 +56,27 @@ namespace CityStockMarket
         internal bool IsFiniteCityMoney => TryReadCityMoney(out var money) && !money.m_Unlimited;
         internal bool IsRegulationActive => Settings.Rules.MarketRegulation && IsFiniteCityMoney;
         private bool HasRiskPosition(Listing listing) => riskPositions.ContainsKey(listing.Ticker);
+        private void RecordTreasuryReturn() => lastTreasuryReturnSample = sampleCounter;
+
+        internal bool TryReadMunicipalLoan(out int loanAmount, out int creditLimit, out float dailyInterestRate, out int dailyPayment)
+        {
+            if (cityReady && loanSystem != null && IsFiniteCityMoney)
+            {
+                LoanInfo current = loanSystem.CurrentLoan;
+                creditLimit = Math.Max(0, loanSystem.Creditworthiness);
+                loanAmount = Math.Max(0, current.m_Amount);
+                dailyInterestRate = Math.Max(0f, current.m_DailyInterestRate);
+                dailyPayment = Math.Max(0, current.m_DailyPayment);
+                return true;
+            }
+            loanAmount = creditLimit = dailyPayment = 0;
+            dailyInterestRate = 0f;
+            return false;
+        }
+
+        internal int CurrentFinanceFeeBps => TryReadMunicipalLoan(out int loan, out int limit, out _, out _)
+            ? ChaosDynamics.BrokerFinanceFeeBps(ChaosDynamics.MunicipalDebtRatio(loan, limit))
+            : ChaosDynamics.BaseFinanceFeeBps;
 
         private void CreateChaosQueries()
         {
@@ -81,27 +87,22 @@ namespace CityStockMarket
 
         private void ResetChaosRuntime()
         {
-            residentContributedThisMonth.Clear();
             Array.Clear(sectorLastTaxSample, 0, sectorLastTaxSample.Length);
             Array.Clear(sectorLastTaxDir, 0, sectorLastTaxDir.Length);
             Array.Clear(sectorRecentBullNotional, 0, sectorRecentBullNotional.Length);
             Array.Clear(sectorRecentBearNotional, 0, sectorRecentBearNotional.Length);
             Array.Clear(sectorLastBullSample, 0, sectorLastBullSample.Length);
             Array.Clear(sectorLastBearSample, 0, sectorLastBearSample.Length);
-            residentContributedMonth = 0;
-            residentChunk = residentOffset = 0;
-            residentChatterCursor = 0;
             sampleCounter = 0;
             forcedLiquidationsThisSample = 0;
-            residentPoolLostThisSample = 0;
             policyBoostThisSample = 0.0;
-            lastObservedResidentForfeitures = 0;
-            lastObservedResidentRedemptions = 0;
-            lastObservedResidentRedeemedCents = 0;
+            lastObservedLoanAmount = -1;
+            lastDebtNewsSample = -20;
+            lastDebtTierAlerted = 0;
+            lastTreasuryReturnSample = -100;
             riskNotice = string.Empty;
             turnaroundChatterBrand = string.Empty;
             stabilizationCooldownSamples = 0;
-            residentSettlement = null;
         }
 
         private void ValidateChaosLedgerAgainstBook()
@@ -204,12 +205,13 @@ namespace CityStockMarket
         private long AccountEquityCents()
         {
             long equity = Book.Cash;
+            int feeBps = CurrentFinanceFeeBps;
             foreach (Listing listing in Book.Listings)
             {
                 if (listing.Shares > 0)
                     equity += (long)listing.Shares * listing.Price;
                 if (riskPositions.TryGetValue(listing.Ticker, out var rp))
-                    equity += rp.Close(RiskClosingPrice(listing, rp), Settings.Rules.CommissionBps).PlayerCredit;
+                    equity += rp.Close(RiskClosingPrice(listing, rp), Settings.Rules.CommissionBps, feeBps).PlayerCredit;
             }
             return equity;
         }
@@ -401,12 +403,16 @@ namespace CityStockMarket
         internal object ReadChaos()
         {
             var stageRules = CurrentStageRules;
+            bool hasLoan = TryReadMunicipalLoan(out int loanAmount, out int creditLimit, out _, out _);
+            double debtRatio = hasLoan ? ChaosDynamics.MunicipalDebtRatio(loanAmount, creditLimit) : 0.0;
+            int creditTier = hasLoan ? ChaosDynamics.CreditTier(debtRatio) : 0;
+            int financeFeeBps = hasLoan ? ChaosDynamics.BrokerFinanceFeeBps(debtRatio) : ChaosDynamics.BaseFinanceFeeBps;
             var positions = new List<object>(riskPositions.Count);
             long loans = 0;
             foreach (Listing listing in Book.Listings)
             {
                 if (!riskPositions.TryGetValue(listing.Ticker, out var position)) continue;
-                var settlement = position.Close(RiskClosingPrice(listing, position), Settings.Rules.CommissionBps);
+                var settlement = position.Close(RiskClosingPrice(listing, position), Settings.Rules.CommissionBps, financeFeeBps);
                 loans += position.Loan;
                 positions.Add(new
                 {
@@ -423,16 +429,12 @@ namespace CityStockMarket
                 ready = ChaosAvailable && reportedSnapshot,
                 finite = TryReadCityMoney(out var money) && !money.m_Unlimited,
                 available = Book.WithdrawableCash, pendingCredit = pendingPlayerCredit,
-                cash = residentFund.Cash, loans, accounts = residentAccounts.Count,
-                forfeited = residentFund.Redemption(residentFund.ForfeitedUnits) * 100L,
-                investing = residentsInvesting, notice = riskNotice, positions, residentSettlement,
+                loans, notice = riskNotice, positions,
                 stage = stageRules.Stage,
                 shareLimit = stageRules.RiskShareLimit, issueCap = stageRules.IssueCap,
-                capitalLimit = stageRules.ResidentCapitalLimit,
-                reserve = stageRules.ResidentReserve,
-                maxContribution = stageRules.ResidentMaxContribution,
-                contributionPercent = stageRules.ResidentPercent,
-                insolvent = residentFund.TotalUnits > 0 && residentFund.Cash + loans == 0,
+                financeFeeBps,
+                creditTier,
+                debtRatio = Math.Round(debtRatio * 100.0, 1),
                 issuedTickers = issueMonth == sampleMonth && issuedTickers.Count > 0 ? new List<int>(issuedTickers) : (object)Array.Empty<int>()
             };
         }
@@ -446,20 +448,7 @@ namespace CityStockMarket
             if (action == FinanceAction.StabilizeMarket)
                 return StabilizeMarketWithTreasury();
             if (!TryReadCityMoney(out var money) || money.m_Unlimited)
-                return MarketText.Get("杠杆交易、企业增发与居民资金池需要普通资金档。", "Margin trading, share issues, and the resident fund require a finite-money save.");
-
-            if (action == FinanceAction.EnableResidents)
-            {
-                residentsInvesting = true;
-                Revision++;
-                return MarketText.Get("居民资金池已开放。将在后续经营采样中募集。", "Resident fund enabled. Contributions begin with subsequent samples.");
-            }
-            if (action == FinanceAction.RedeemResidents)
-            {
-                residentsInvesting = false;
-                Revision++;
-                return MarketText.Get("已停止募集。融资归还后，符合条件的本地家庭将分批赎回。", "Contributions stopped. Eligible local households redeem in batches once loans are settled.");
-            }
+                return MarketText.Get("杠杆交易与企业增发需要普通资金档。", "Margin trading and share issues require a finite-money save.");
 
             if (string.IsNullOrEmpty(id) || !listedById.TryGetValue(id, out Listing listing))
                 return MarketText.Get("找不到该股票。", "The stock could not be found.");
@@ -500,11 +489,8 @@ namespace CityStockMarket
                 action == FinanceAction.Short);
             if (opened.OpeningDebit > Book.WithdrawableCash)
                 return MarketText.Get("可用保证金不足以支付自付款和佣金。", "Eligible cash is insufficient for the margin and commission.");
-            if (opened.Loan > residentFund.Cash || (opened.Loan > 0 && !residentsInvesting))
-                return MarketText.Get("居民资金池未开放，或池内可贷现金不足。", "The resident fund is closed to new loans or has insufficient liquidity.");
 
             riskPositions.Add(listing.Ticker, opened);
-            residentFund.Lend(opened.Loan);
             Book.CommitTransfer(Book.Cash - opened.OpeningDebit);
             if (IsRegulationActive)
                 RecordMayorSectorTrade(listing.Sector, !opened.Short, notional);
@@ -512,8 +498,8 @@ namespace CityStockMarket
             return opened.Short
                 ? MarketText.Get($"已做空 {listing.DisplayName} {quantity:N0} 股，锁定保证金及佣金 ₡{opened.OpeningDebit / 100m:N2}。",
                     $"Opened short {quantity:N0} shares of {listing.DisplayName}; ₡{opened.OpeningDebit / 100m:N2} locked.")
-                : MarketText.Get($"已融资买入 {listing.DisplayName} {quantity:N0} 股，自付 ₡{opened.OpeningDebit / 100m:N2}，借入 ₡{opened.Loan / 100m:N2}。",
-                    $"Bought {quantity:N0} shares of {listing.DisplayName} on margin; ₡{opened.OpeningDebit / 100m:N2} paid, ₡{opened.Loan / 100m:N2} borrowed.");
+                : MarketText.Get($"已融资买入 {listing.DisplayName} {quantity:N0} 股，自付 ₡{opened.OpeningDebit / 100m:N2}，券商授信借入 ₡{opened.Loan / 100m:N2}。",
+                    $"Bought {quantity:N0} shares of {listing.DisplayName} on margin; ₡{opened.OpeningDebit / 100m:N2} paid, ₡{opened.Loan / 100m:N2} broker credit.");
         }
 
         private static bool IsChaosQuote(int price) => price >= MarketBook.MinPrice && price <= MarketBook.MaxPrice;
@@ -523,13 +509,10 @@ namespace CityStockMarket
 
         private string CloseRiskPosition(Listing listing, RiskPosition position, bool forced)
         {
-            var settlement = position.Close(RiskClosingPrice(listing, position), Settings.Rules.CommissionBps);
+            var settlement = position.Close(RiskClosingPrice(listing, position), Settings.Rules.CommissionBps, CurrentFinanceFeeBps);
             long credited = Math.Min(settlement.PlayerCredit, MarketBook.CashLimit - Book.Cash);
             long deferred = settlement.PlayerCredit - credited;
             riskPositions.Remove(listing.Ticker);
-            long otherLoans = 0;
-            foreach (var remaining in riskPositions.Values) otherLoans += remaining.Loan;
-            residentFund.Collect(Math.Min(settlement.Repayment, ResidentFund.CapitalLimit - residentFund.Cash - otherLoans));
             Book.CommitTransfer(Book.Cash + credited);
             pendingPlayerCredit += deferred;
 
@@ -538,8 +521,6 @@ namespace CityStockMarket
                 forcedLiquidationsThisSample++;
                 sentiment.ApplyImmediateImpulse(-3.5, -2.0, SentimentDriver.Liquidation);
             }
-            if (settlement.Loss > 0 && !position.Short)
-                residentPoolLostThisSample += settlement.Loss;
 
             string text = forced
                 ? MarketText.Get($"强制结算 {listing.DisplayName} · 到账 ₡{credited / 100m:N2}。",
@@ -549,9 +530,7 @@ namespace CityStockMarket
             if (deferred > 0)
                 text += MarketText.Get($" 余额触顶，另有 ₡{deferred / 100m:N2} 待到账。", $" Cash cap reached; ₡{deferred / 100m:N2} remains pending.");
             if (settlement.Loss > 0)
-                text += position.Short
-                    ? MarketText.Get($" 模拟券商承担差额 ₡{settlement.Loss / 100m:N2}。", $" The simulated broker absorbed ₡{settlement.Loss / 100m:N2}.")
-                    : MarketText.Get($" 居民资金池损失本金 ₡{settlement.Loss / 100m:N2}。", $" The resident fund lost ₡{settlement.Loss / 100m:N2} in principal.");
+                text += MarketText.Get($" 模拟券商承担差额 ₡{settlement.Loss / 100m:N2}。", $" The simulated broker absorbed ₡{settlement.Loss / 100m:N2}.");
             riskNotice = text;
             Revision++;
             return text;
@@ -567,11 +546,12 @@ namespace CityStockMarket
                 Revision++;
             }
             if (riskPositions.Count == 0) return;
+            int feeBps = CurrentFinanceFeeBps;
             foreach (Listing listing in Book.Listings)
             {
                 if (!riskPositions.TryGetValue(listing.Ticker, out RiskPosition position) || !IsChaosQuote(listing.Price))
                     continue;
-                if (listing.Active ? position.NeedsLiquidation(listing.Price, Settings.Rules.CommissionBps)
+                if (listing.Active ? position.NeedsLiquidation(listing.Price, Settings.Rules.CommissionBps, feeBps)
                     : listing.HaltedSamples >= MarketBook.DelistSamples)
                     CloseRiskPosition(listing, position, true);
             }
@@ -735,119 +715,19 @@ namespace CityStockMarket
             else wallet[index] = money;
         }
 
-        private bool ResidentDeparted(Entity entity) => entity == Entity.Null || !EntityManager.Exists(entity) ||
-            !EntityManager.HasComponent<Household>(entity) ||
-            EntityManager.HasComponent<Deleted>(entity);
-
         private bool TryReadResident(Entity entity, out Household household)
         {
             household = default;
-            return !ResidentDeparted(entity) && !EntityManager.HasComponent<MovingAway>(entity) && !EntityManager.HasComponent<Temp>(entity) &&
+            return entity != Entity.Null && EntityManager.Exists(entity) &&
+                EntityManager.HasComponent<Household>(entity) &&
+                !EntityManager.HasComponent<Deleted>(entity) &&
+                !EntityManager.HasComponent<MovingAway>(entity) &&
+                !EntityManager.HasComponent<Temp>(entity) &&
                 EntityManager.TryGetComponent(entity, out household) &&
                 (household.m_Flags & (HouseholdFlags.MovedIn | HouseholdFlags.Tourist | HouseholdFlags.Commuter)) == HouseholdFlags.MovedIn &&
                 EntityManager.TryGetComponent(entity, out PropertyRenter renter) && renter.m_Property != Entity.Null &&
                 EntityManager.Exists(renter.m_Property) && !EntityManager.HasComponent<Deleted>(renter.m_Property) &&
                 EntityManager.TryGetBuffer(entity, true, out DynamicBuffer<HouseholdCitizen> members) && members.Length > 0;
-        }
-
-        private void ObserveResidentFund()
-        {
-            bool loanOpen = false;
-            foreach (var position in riskPositions.Values)
-                loanOpen |= position.Loan > 0;
-
-            if (residentContributedMonth != sampleMonth)
-            {
-                residentContributedThisMonth.Clear();
-                residentContributedMonth = sampleMonth;
-            }
-
-            closedResidentAccounts.Clear();
-            int redemptions = 0, forfeitures = 0;
-            long redeemedCents = 0;
-            foreach (var account in residentAccounts)
-            {
-                if (ResidentDeparted(account.Key))
-                {
-                    residentFund.Forfeit(account.Value);
-                    forfeitures++;
-                    closedResidentAccounts.Add(account.Key);
-                }
-                else if (!residentsInvesting && !loanOpen && redemptions < ResidentSampleBudget &&
-                    TryReadResident(account.Key, out _) &&
-                    TryReadWalletCash(account.Key, false, out var wallet, out int index, out int cash) && cash >= 0)
-                {
-                    int payout = residentFund.Redemption(account.Value);
-                    if ((long)cash + payout > int.MaxValue) continue;
-                    if (payout != 0) WriteWallet(wallet, index, cash + payout);
-                    residentFund.Redeem(payout, account.Value);
-                    closedResidentAccounts.Add(account.Key);
-                    redemptions++;
-                    redeemedCents += 100L * payout;
-                }
-            }
-            foreach (Entity entity in closedResidentAccounts)
-            {
-                residentAccounts.Remove(entity);
-                residentContributedThisMonth.Remove(entity);
-            }
-            if (!loanOpen && residentAccounts.Count == 0 && residentFund.Cash == 0)
-                residentFund.Load(0, 0, 0);
-            if (redemptions + forfeitures > 0)
-            {
-                residentSettlement = new { contributed = 0L, redeemed = redeemedCents, redemptions, forfeitures };
-                lastObservedResidentForfeitures += forfeitures;
-                lastObservedResidentRedemptions += redemptions;
-                lastObservedResidentRedeemedCents += redeemedCents;
-            }
-
-            var stageRules = CurrentStageRules;
-            if (!residentsInvesting || stageRules.ResidentPercent == 0 || loanOpen || residentFund.Cash >= stageRules.ResidentCapitalLimit)
-                return;
-
-            // 每轮从上次位置继续，只访问有限数目的家庭，避免扫描整座城市的个人账户。
-            using var chunks = residentQuery.ToArchetypeChunkArray(Allocator.Temp);
-            if (chunks.Length == 0) return;
-            if (residentChunk >= chunks.Length)
-            {
-                residentChunk = 0;
-                residentOffset = 0;
-            }
-            var entityType = GetEntityTypeHandle();
-            int visited = 0;
-            long contributed = 0;
-            while (residentChunk < chunks.Length && visited < ResidentSampleBudget && residentFund.Cash < stageRules.ResidentCapitalLimit)
-            {
-                var entities = chunks[residentChunk].GetNativeArray(entityType);
-                while (residentOffset < entities.Length && visited < ResidentSampleBudget && residentFund.Cash < stageRules.ResidentCapitalLimit)
-                {
-                    Entity entity = entities[residentOffset++];
-                    visited++;
-                    bool existing = residentAccounts.ContainsKey(entity);
-                    if (residentContributedThisMonth.Contains(entity) || (!existing && residentAccounts.Count >= ResidentFund.AccountLimit) ||
-                        !TryReadResident(entity, out var household) ||
-                        !TryReadWalletCash(entity, false, out var wallet, out int index, out int cash) || index < 0)
-                        continue;
-
-                    long stageRoom = Math.Max(0L, stageRules.ResidentCapitalLimit - residentFund.Cash);
-                    int amount = ResidentFund.Contribution(cash, household.m_ShoppedValueLastDay, stageRoom,
-                        stageRules.ResidentReserve, stageRules.ResidentPercent, stageRules.ResidentMaxContribution);
-                    long units = residentFund.QuoteUnits(amount, stageRules.ResidentMaxContribution, stageRules.ResidentCapitalLimit);
-                    if (units <= 0) continue;
-                    WriteWallet(wallet, index, cash - amount);
-                    residentFund.Deposit(amount, units);
-                    contributed += amount * 100L;
-                    residentAccounts[entity] = existing ? residentAccounts[entity] + units : units;
-                    residentContributedThisMonth.Add(entity);
-                }
-                if (residentOffset >= entities.Length)
-                {
-                    residentChunk++;
-                    residentOffset = 0;
-                }
-            }
-            if (contributed > 0)
-                residentSettlement = new { contributed, redeemed = redeemedCents, redemptions, forfeitures };
         }
 
         private void ObserveChaosEventsAndSentiment()
@@ -1227,13 +1107,54 @@ namespace CityStockMarket
                 News.PublishEvent("earnings/" + bestEarningsListing.Id, bestEarningsListing.Id, text, 88, true);
             }
 
-            long totalLoans = 0;
-            foreach (var position in riskPositions.Values) totalLoans += position.Loan;
+            bool hasLoan = TryReadMunicipalLoan(out int loanAmount, out int creditLimit, out _, out _);
+            double debtRatio = hasLoan ? ChaosDynamics.MunicipalDebtRatio(loanAmount, creditLimit) : 0.0;
+            int creditTier = hasLoan ? ChaosDynamics.CreditTier(debtRatio) : 0;
+            int feeBps = hasLoan ? ChaosDynamics.BrokerFinanceFeeBps(debtRatio) : ChaosDynamics.BaseFinanceFeeBps;
+            bool debtReduced = hasLoan && lastObservedLoanAmount > 0 && loanAmount < lastObservedLoanAmount &&
+                (lastObservedLoanAmount - loanAmount) >= Math.Max(50_000, lastObservedLoanAmount / 10);
+            bool hasOpenMarginLoan = false;
+            foreach (var position in riskPositions.Values)
+            {
+                if (position.Loan > 0) { hasOpenMarginLoan = true; break; }
+            }
+
+            if (debtReduced)
+            {
+                bool backedByMarket = sampleCounter - lastTreasuryReturnSample <= 16;
+                if (sampleCounter - lastDebtNewsSample >= 8)
+                {
+                    lastDebtNewsSample = sampleCounter;
+                    string paydownText = backedByMarket
+                        ? MarketText.Get("【财政减负】股市投资收益回流市财政助力化债，城市主权信用展望改善",
+                            "Debt relief · Market gains returned to City Hall helped trim municipal debt, lifting credit outlook.")
+                        : MarketText.Get("【债务压降】市政银行负债显著回落，城市信用评级与融资环境边际回暖",
+                            "Fiscal relief · Municipal bank debt dropped notably, easing local financing conditions.");
+                    News.PublishEvent("debt/relief", null, paydownText, 85, true);
+                }
+            }
+            else if (hasLoan && creditTier >= 2 && (creditTier > lastDebtTierAlerted || sampleCounter - lastDebtNewsSample >= 14))
+            {
+                lastDebtNewsSample = sampleCounter;
+                lastDebtTierAlerted = creditTier;
+                string ratioPct = (debtRatio * 100.0).ToString("0", CultureInfo.InvariantCulture);
+                string feePct = (feeBps / 100m).ToString("0.00", CultureInfo.InvariantCulture);
+                News.PublishEvent("debt/strain", null,
+                    MarketText.Get($"【债市联动】市政信用负债率升至 {ratioPct}%，券商两融费率同步上调至 {feePct}%",
+                        $"Credit strain · Municipal debt ratio hit {ratioPct}%; broker margin/short fees rose to {feePct}%."),
+                    86, true, MarketNews.KindAlert);
+            }
+            else if (!hasLoan || creditTier < 2)
+            {
+                lastDebtTierAlerted = creditTier;
+            }
+            lastObservedLoanAmount = hasLoan ? loanAmount : -1;
+
             double indexChangePct = History.CurrentChange ?? 0.0;
             var trigger = sentiment.Step(
                 indexChangePct, profitableStocks, reportingStocks,
                 forcedLiquidationsThisSample, eventDrive,
-                residentFund.NavRatio(totalLoans), residentFund.TotalUnits > 0, eventHint, eventDriverMask);
+                debtRatio, debtReduced, eventHint, eventDriverMask);
 
             if (trigger == SentimentTrigger.BubbleBurst)
             {
@@ -1256,14 +1177,10 @@ namespace CityStockMarket
             PublishResidentChatter(
                 trigger, featuredListing, featuredKind, inquiryTriggeredThisSample, squeezedListing,
                 whisperListing, bestWhisperSurprise > 0, fireReboundListing, hotStreakListing,
-                opsListing, opsKind);
+                opsListing, opsKind, debtReduced, hasLoan && creditTier >= 2, hasOpenMarginLoan, loanAmount);
 
             forcedLiquidationsThisSample = 0;
-            residentPoolLostThisSample = 0;
             policyBoostThisSample = 0.0;
-            lastObservedResidentForfeitures = 0;
-            lastObservedResidentRedemptions = 0;
-            lastObservedResidentRedeemedCents = 0;
         }
 
         private void PublishDisruptionBatch(
@@ -1394,7 +1311,11 @@ namespace CityStockMarket
             Listing fireReboundListing,
             Listing hotStreakListing,
             Listing opsListing,
-            int opsKind)
+            int opsKind,
+            bool debtReduced,
+            bool highMunicipalDebt,
+            bool hasOpenMarginLoan,
+            int loanAmount)
         {
             if (!TryPickResidentSpeaker(out Entity household, out string senderName))
                 return;
@@ -1406,20 +1327,7 @@ namespace CityStockMarket
             bool urgent = false;
             string text = string.Empty;
 
-            if (residentPoolLostThisSample > 0)
-            {
-                urgent = true;
-                priority = 97;
-                key = "pool-loss";
-                string lost = (residentPoolLostThisSample / 100m).ToString("N0", CultureInfo.InvariantCulture);
-                text = variant switch
-                {
-                    0 => MarketText.Get($"刚刷到居民池亏了 ₡{lost}！我还想着靠它攒装修钱呢，这风险谁扛得住？", $"Just saw the resident fund lost ₡{lost}! That was my remodel cushion—who's checking this risk?!"),
-                    1 => MarketText.Get($"听说有融资户爆仓连累资金池亏了 ₡{lost}，小区业主群今天全在退群退池！", $"A margin blowup hit the resident pool for ₡{lost}—our whole apartment chat is freaking out!"),
-                    _ => MarketText.Get($"这周居民池本金又少 ₡{lost}，市政厅再不管管杠杆风控，谁还敢往里存钱？", $"The resident fund ate another ₡{lost} hit. City Hall needs tighter margin rules before people pull out!")
-                };
-            }
-            else if (inquiryTriggered)
+            if (inquiryTriggered)
             {
                 urgent = true;
                 priority = 96;
@@ -1496,15 +1404,26 @@ namespace CityStockMarket
                     : MarketText.Get($"前阵子都以为 {rescued} 要凉，结果拿完补贴直接扭亏，这波困境反转太教科书了！",
                         $"Everyone wrote {rescued} off last month, and now they're profitable again. Textbook turnaround play!");
             }
-            else if (lastObservedResidentForfeitures > 0 || lastObservedResidentRedemptions > 0)
+            else if (debtReduced)
+            {
+                priority = 73;
+                key = "debt-relief";
+                text = sampleCounter - lastTreasuryReturnSample <= 16
+                    ? MarketText.Get("听说市长把股市赚的钱划回去还银行贷款了！这波以股化债我给满分！",
+                        "Heard the mayor used stock gains to pay down bank loans! Best debt-reduction play I've seen!")
+                    : MarketText.Get("市财政把银行欠款降下来不少，城里债市口碑一下子好转了。",
+                        "City Hall trimmed a big chunk of bank debt—municipal credit buzz is looking up.");
+            }
+            else if (highMunicipalDebt && (hasOpenMarginLoan || variant == 0))
             {
                 priority = 72;
-                key = "pool-flow";
-                text = lastObservedResidentForfeitures > 0
-                    ? MarketText.Get("隔壁搬走那户急着打包忘了赎回居民池，份额直接留池子里给我们分摊增厚了，谢谢老铁！",
-                        "Former neighbor moved out in a rush and forfeited their fund units—more yield cushion left for us!")
-                    : MarketText.Get("居民池赎回到账啦！今天下班去商业街搓一顿，顺便给城市消费做点贡献。",
-                        "Resident fund redemption just hit my wallet! Treating the family to dinner downtown tonight.");
+                key = "debt-strain";
+                string debtText = loanAmount.ToString("N0", CultureInfo.InvariantCulture);
+                text = hasOpenMarginLoan
+                    ? MarketText.Get($"市政厅背着 ₡{debtText} 银行贷款还在交易所里开两倍杠杆，市长这心脏真是铁打的！",
+                        $"City Hall carries ₡{debtText} in bank loans and is STILL trading 2× margin—mayor has nerves of steel!")
+                    : MarketText.Get($"听说市政厅债务压顶（在贷 ₡{debtText}），连券商两融费率都跟着涨价了……",
+                        $"Heard City Hall is carrying ₡{debtText} in bank debt—even broker margin fees got hiked because of it!");
             }
             else if (fireReboundListing != null)
             {
@@ -1694,34 +1613,7 @@ namespace CityStockMarket
         {
             household = Entity.Null;
             senderName = string.Empty;
-            if (residentAccounts.Count > 0)
-            {
-                int targetIndex = residentChatterCursor % residentAccounts.Count;
-                residentChatterCursor++;
-                int index = 0;
-                foreach (Entity candidate in residentAccounts.Keys)
-                {
-                    if (index++ < targetIndex) continue;
-                    if (TryReadResident(candidate, out _))
-                    {
-                        household = candidate;
-                        break;
-                    }
-                }
-                if (household == Entity.Null)
-                {
-                    foreach (Entity candidate in residentAccounts.Keys)
-                    {
-                        if (TryReadResident(candidate, out _))
-                        {
-                            household = candidate;
-                            break;
-                        }
-                    }
-                }
-            }
-
-            if (household == Entity.Null && !residentQuery.IsEmptyIgnoreFilter)
+            if (!residentQuery.IsEmptyIgnoreFilter)
             {
                 using var chunks = residentQuery.ToArchetypeChunkArray(Allocator.Temp);
                 if (chunks.Length > 0)

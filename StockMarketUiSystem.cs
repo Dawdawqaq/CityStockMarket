@@ -585,6 +585,10 @@ namespace CityStockMarket
         private object ReadTreasury()
         {
             bool ready = market.TryReadCityMoney(out PlayerMoney money) && market.Book.FundsInitialized;
+            bool hasLoan = market.TryReadMunicipalLoan(out int loanAmount, out int creditLimit, out float dailyInterestRate, out int dailyPayment);
+            double debtRatio = hasLoan ? ChaosDynamics.MunicipalDebtRatio(loanAmount, creditLimit) : 0.0;
+            int creditTier = hasLoan ? ChaosDynamics.CreditTier(debtRatio) : 0;
+            int financeFeeBps = hasLoan ? ChaosDynamics.BrokerFinanceFeeBps(debtRatio) : ChaosDynamics.BaseFinanceFeeBps;
             return new
             {
                 ready,
@@ -592,7 +596,14 @@ namespace CityStockMarket
                 cityCash = ready && !money.m_Unlimited ? money.money : 0,
                 returnable = ready && !money.m_Unlimited ? market.Book.WithdrawableCash / 100L : 0L,
                 investmentRoom = Math.Max(0, MarketBook.CashLimit - market.Book.Cash) / 100L,
-                max = PlayerMoney.kMaxMoney
+                max = PlayerMoney.kMaxMoney,
+                loanAmount,
+                creditLimit,
+                debtRatio = Math.Round(debtRatio * 100.0, 1),
+                dailyInterestRate = Math.Round(dailyInterestRate * 100.0, 2),
+                dailyPayment,
+                creditTier,
+                financeFeeBps
             };
         }
 

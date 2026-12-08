@@ -116,8 +116,8 @@ export function sentimentDriverMeta(t: MarketText, driver?: number): { label: st
         case 8: return { label: t("杠杆强平避险", "Margin liquidations"), tone: "fall" };
         case 9: return { label: t("高位泡沫回调", "Bubble burst"), tone: "fall" };
         case 10: return { label: t("恐慌出清回暖", "Panic rebound"), tone: "rise" };
-        case 11: return { label: t("资金池稳健", "Resident fund strong"), tone: "rise" };
-        case 12: return { label: t("资金池亏损", "Resident fund losses"), tone: "fall" };
+        case 11: return { label: t("财政化债减负", "Municipal debt reduced"), tone: "rise" };
+        case 12: return { label: t("市政高负债承压", "High municipal debt"), tone: "fall" };
         case 13: return { label: t("企业业绩超预期", "Earnings beat"), tone: "rise" };
         case 14: return { label: t("企业业绩爆雷", "Earnings miss"), tone: "fall" };
         case 15: return { label: t("轧空行情带动", "Short squeeze rally"), tone: "rise" };

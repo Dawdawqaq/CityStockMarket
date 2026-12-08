@@ -35,7 +35,7 @@ namespace CityStockMarket
         {
             string[] parts = order?.Length <= 40 ? order.Split(':') : Array.Empty<string>();
             if (parts.Length != 2 || !int.TryParse(parts[0], out int action) ||
-                action < (int)FinanceAction.Margin || action > (int)FinanceAction.StabilizeMarket ||
+                !Enum.IsDefined(typeof(FinanceAction), action) ||
                 !long.TryParse(parts[1], out long request) || request <= lastChaosRequest)
                 return;
             lastChaosRequest = request;

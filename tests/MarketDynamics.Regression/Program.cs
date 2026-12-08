@@ -9,7 +9,7 @@ internal static class Program
         var tests = new (string Name, Action Run)[]
         {
             ("1_StageScalingBoundaries", TestStageScalingBoundaries),
-            ("2_ResidentFundStartupAndTopUp", TestResidentFundStartupAndTopUp),
+            ("2_MunicipalDebtCreditTierAndBrokerFee", TestMunicipalDebtCreditTierAndBrokerFee),
             ("3_Sentiment200SamplesCycle", TestSentiment200SamplesCycle),
             ("4_SwingSweetSpotAndBounds", TestSwingSweetSpotAndBounds),
             ("5_TaxSlowTransmissionAntiExploit", TestTaxSlowTransmissionAntiExploit),
@@ -53,42 +53,54 @@ internal static class Program
         var s4 = ChaosDynamics.StageFor(true, 200_000, 50_000, 55);
 
         Require(s0.Stage == 0 && s0.RiskShareLimit == 1_000, "Stage 0 mismatch");
-        Require(s1.Stage == 1 && s1.RiskShareLimit == 1_500 && s1.ResidentReserve == 2_500, "Stage 1 mismatch");
-        Require(s2.Stage == 2 && s2.RiskShareLimit == 5_000 && s2.ResidentCapitalLimit == 800_000_000L, "Stage 2 mismatch");
+        Require(s1.Stage == 1 && s1.RiskShareLimit == 1_500 && s1.SpotOrderLimit == 10_000, "Stage 1 mismatch");
+        Require(s2.Stage == 2 && s2.RiskShareLimit == 5_000 && s2.IssueCap == 1_000_000, "Stage 2 mismatch");
         Require(s3.Stage == 3 && s3.RiskShareLimit == 20_000 && s3.IssueCap == 4_000_000, "Stage 3 mismatch");
-        Require(s4.Stage == 4 && s4.RiskShareLimit == 50_000 && s4.ResidentCapitalLimit == 10_000_000_000L, "Stage 4 mismatch");
+        Require(s4.Stage == 4 && s4.RiskShareLimit == 50_000 && s4.ReliefPerSeat == 8_000, "Stage 4 mismatch");
 
         // 无人口组件回退也应稳定计算而不溢出
         var fallback = ChaosDynamics.StageFor(true, 0, int.MaxValue, 60);
         Require(fallback.Stage == 4, "Fallback pop overflowed");
     }
 
-    private static void TestResidentFundStartupAndTopUp()
+    private static void TestMunicipalDebtCreditTierAndBrokerFee()
     {
-        var s1 = ChaosDynamics.StageFor(true, 2_000, 400, 10);
-        var fund = new ResidentFund();
-        int cash = 4_000;
-        uint dailySpend = 150;
-        int contrib1 = ResidentFund.Contribution(cash, dailySpend, s1.ResidentCapitalLimit, s1.ResidentReserve, s1.ResidentPercent, s1.ResidentMaxContribution);
-        Require(contrib1 > 0, $"Expected early Stage 1 household to contribute, got {contrib1}");
-        Require(cash - contrib1 >= Math.Max(s1.ResidentReserve, 7 * (int)dailySpend), "Reserve violated");
+        Require(ChaosDynamics.MunicipalDebtRatio(0, 0) == 0.0, "Zero credit limit should yield 0 debt ratio");
+        Require(Math.Abs(ChaosDynamics.MunicipalDebtRatio(13_000_000, 26_000_000) - 0.50) < 1e-6, "50% debt ratio mismatch");
+        Require(Math.Abs(ChaosDynamics.MunicipalDebtRatio(30_000_000, 26_000_000) - 1.0) < 1e-6, "Debt ratio should clamp at 1.0");
 
-        long units1 = fund.QuoteUnits(contrib1, s1.ResidentMaxContribution, s1.ResidentCapitalLimit);
-        Require(units1 == contrib1 * 100L, "Initial units mismatch");
-        fund.Deposit(contrib1, units1);
+        Require(ChaosDynamics.CreditTier(0.15) == 0 && ChaosDynamics.BrokerFinanceFeeBps(0.15) == 50, "AAA tier mismatch");
+        Require(ChaosDynamics.CreditTier(0.45) == 1 && ChaosDynamics.BrokerFinanceFeeBps(0.45) == 75, "AA tier mismatch");
+        Require(ChaosDynamics.CreditTier(0.65) == 2 && ChaosDynamics.BrokerFinanceFeeBps(0.65) == 100, "A tier mismatch");
+        Require(ChaosDynamics.CreditTier(0.85) == 3 && ChaosDynamics.BrokerFinanceFeeBps(0.85) == 150, "BBB tier mismatch");
 
-        // 跨月追加
-        var s2 = ChaosDynamics.StageFor(true, 15_000, 4_000, 25);
-        int cash2 = 25_000;
-        int contrib2 = ResidentFund.Contribution(cash2, 300, s2.ResidentCapitalLimit - fund.Cash, s2.ResidentReserve, s2.ResidentPercent, s2.ResidentMaxContribution);
-        Require(contrib2 > 0, "Expected Stage 2 top-up > 0");
-        long units2 = fund.QuoteUnits(contrib2, s2.ResidentMaxContribution, s2.ResidentCapitalLimit);
-        fund.Deposit(contrib2, units2);
+        var margin = new RiskPosition(100, 10_000, 5_000, false); // notional=1,000,000¢, loan=500,000¢
+        Require(margin.FinanceFee(50) == 2_500 && margin.FinanceFee(150) == 7_500, "Margin dynamic finance fee mismatch");
+        long creditLowFee = margin.Close(10_000, 50, 50).PlayerCredit;
+        long creditHighFee = margin.Close(10_000, 50, 150).PlayerCredit;
+        Require(creditLowFee - creditHighFee == 5_000, $"Expected 5000¢ margin fee spread, got {creditLowFee - creditHighFee}");
 
-        int totalOut = fund.Redemption(units1 + units2);
-        Require(totalOut == contrib1 + contrib2, $"Redemption conservation mismatch: {totalOut} vs {contrib1 + contrib2}");
-        fund.Redeem(totalOut, units1 + units2);
-        Require(fund.Cash == 0 && fund.TotalUnits == 0, "Fund not cleanly zeroed after full redemption");
+        var shortPos = new RiskPosition(100, 10_000, 5_000, true); // notional=1,000,000¢
+        Require(shortPos.FinanceFee(50) == 5_000 && shortPos.FinanceFee(150) == 15_000, "Short dynamic borrow fee mismatch");
+        Require(!shortPos.NeedsLiquidation(15_850, 50, 50) && shortPos.NeedsLiquidation(15_850, 50, 150),
+            "Higher municipal debt borrow fee should trigger liquidation sooner on short positions");
+
+        var sentiment = new MarketSentimentState();
+        sentiment.Step(0.0, 0, 0, 0, 0.0, 0.85, false);
+        int[] strainDrivers = sentiment.ReadActiveDrivers();
+        Require(Array.IndexOf(strainDrivers, (int)SentimentDriver.DebtStrain) >= 0 && sentiment.Score < 50.0,
+            "High municipal debt should trigger DebtStrain sentiment drag");
+
+        double strainedScore = sentiment.Score;
+        double strainedMomentum = sentiment.Momentum;
+        sentiment.Step(0.0, 0, 0, 0, 0.0, 0.25, true);
+        int[] reliefDrivers = sentiment.ReadActiveDrivers();
+        Require(Array.IndexOf(reliefDrivers, (int)SentimentDriver.DebtRelief) >= 0 && sentiment.Momentum > strainedMomentum,
+            "Debt paydown should trigger DebtRelief sentiment boost");
+        sentiment.Step(0.0, 0, 0, 0, 0.0, 0.25, true);
+        sentiment.Step(0.0, 0, 0, 0, 0.0, 0.25, true);
+        Require(sentiment.Score > strainedScore,
+            $"Expected sustained debt paydown to lift sentiment above {strainedScore:F2}, got {sentiment.Score:F2}");
     }
 
     private static void TestSentiment200SamplesCycle()
@@ -106,7 +118,7 @@ internal static class Program
             int liqs = (t == 42 || t == 135) ? 2 : 0;
             double eventDrive = (t == 41 || t == 134) ? -3.5 : (t % 32 == 0 ? 2.5 : 0.0);
 
-            var trigger = sentiment.Step(indexChangePct, profitable, 50, liqs, eventDrive, 1.0, true);
+            var trigger = sentiment.Step(indexChangePct, profitable, 50, liqs, eventDrive, 0.0, false);
             if (trigger == SentimentTrigger.BubbleBurst) bursts++;
             if (trigger == SentimentTrigger.PanicRebound) rebounds++;
 
@@ -189,7 +201,7 @@ internal static class Program
                 priceHistory[i].Add(prices[i]);
             }
 
-            sentiment.Step(wave * 1.8, profitable, stockCount, s == 65 ? 1 : 0, 0.0, 1.0, true);
+            sentiment.Step(wave * 1.8, profitable, stockCount, s == 65 ? 1 : 0, 0.0, 0.0, false);
         }
 
         var swings = new List<double>();
@@ -279,7 +291,7 @@ internal static class Program
         double minScore = sentiment.Score;
         for (int s = 1; s <= 25; s++)
         {
-            sentiment.Step(0.30, 36, 50, 0, 0.0, 1.0, false);
+            sentiment.Step(0.30, 36, 50, 0, 0.0, 0.0, false);
             minScore = Math.Min(minScore, sentiment.Score);
         }
 
@@ -293,7 +305,7 @@ internal static class Program
     private static void TestActiveDriverMaskAndOrdering()
     {
         var sentiment = new MarketSentimentState();
-        sentiment.Step(-0.30, 46, 47, 0, 0.0, 1.0, false);
+        sentiment.Step(-0.30, 46, 47, 0, 0.0, 0.0, false);
         int[] mixed = sentiment.ReadActiveDrivers();
         Require(mixed.Length == 2, $"Expected 2 drivers (ProfitStrong + IndexFall), got {mixed.Length}");
         Require(mixed[0] == (int)SentimentDriver.ProfitStrong && mixed[1] == (int)SentimentDriver.IndexFall,
@@ -304,7 +316,7 @@ internal static class Program
         Require(boosted.Length == 3 && boosted[0] == (int)SentimentDriver.PolicyBoost,
             $"Expected PolicyBoost first after impulse, got [{string.Join(",", boosted)}]");
 
-        sentiment.Step(0.0, 25, 50, 0, 0.0, 1.0, false);
+        sentiment.Step(0.0, 25, 50, 0, 0.0, 0.0, false);
         int[] calm = sentiment.ReadActiveDrivers();
         Require(calm.Length == 0, $"Expected empty drivers on calm trading sample, got [{string.Join(",", calm)}]");
     }

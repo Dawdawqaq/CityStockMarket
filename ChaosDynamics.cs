@@ -23,8 +23,8 @@ namespace CityStockMarket
         Liquidation = 8,
         BubbleBurst = 9,
         PanicRebound = 10,
-        PoolGain = 11,
-        PoolLoss = 12,
+        DebtRelief = 11,
+        DebtStrain = 12,
         EarningsBeat = 13,
         EarningsMiss = 14,
         ShortSqueeze = 15,
@@ -39,10 +39,6 @@ namespace CityStockMarket
         internal readonly int IssueCap;
         internal readonly int ReliefGlobalCap;
         internal readonly int ReliefPerSeat;
-        internal readonly long ResidentCapitalLimit;
-        internal readonly int ResidentMaxContribution;
-        internal readonly int ResidentReserve;
-        internal readonly int ResidentPercent;
 
         internal ChaosStageRules(
             int stage,
@@ -50,11 +46,7 @@ namespace CityStockMarket
             int riskShareLimit,
             int issueCap,
             int reliefGlobalCap,
-            int reliefPerSeat,
-            long residentCapitalLimit,
-            int residentMaxContribution,
-            int residentReserve,
-            int residentPercent)
+            int reliefPerSeat)
         {
             Stage = stage;
             SpotOrderLimit = spotOrderLimit;
@@ -62,10 +54,6 @@ namespace CityStockMarket
             IssueCap = issueCap;
             ReliefGlobalCap = reliefGlobalCap;
             ReliefPerSeat = reliefPerSeat;
-            ResidentCapitalLimit = residentCapitalLimit;
-            ResidentMaxContribution = residentMaxContribution;
-            ResidentReserve = residentReserve;
-            ResidentPercent = residentPercent;
         }
     }
 
@@ -149,8 +137,8 @@ namespace CityStockMarket
             int reportingStocks,
             int forcedLiquidations,
             double eventDrive,
-            double residentPoolNavRatio,
-            bool residentPoolHasUnits,
+            double municipalDebtRatio = 0.0,
+            bool debtReduced = false,
             SentimentDriver eventHint = SentimentDriver.None,
             int eventDriverMask = 0)
         {
@@ -159,11 +147,11 @@ namespace CityStockMarket
             double breadthDrive = ChaosDynamics.Clamp((breadth - 0.55) * 8.0, -2.6, 2.6);
             double liqDrive = Math.Max(-16.5, -5.5 * Math.Max(0, forcedLiquidations));
             double shockDrive = ChaosDynamics.Clamp(eventDrive, -10.0, 8.0);
-            double poolDrive = !residentPoolHasUnits ? 0.0 : residentPoolNavRatio < 0.90 ? -1.5 : residentPoolNavRatio > 1.01 ? 0.4 : 0.0;
-            double drive = indexDrive + breadthDrive + liqDrive + shockDrive + poolDrive;
+            double debtDrive = debtReduced ? 1.0 : municipalDebtRatio >= 0.80 ? -1.8 : municipalDebtRatio >= 0.60 ? -0.9 : 0.0;
+            double drive = indexDrive + breadthDrive + liqDrive + shockDrive + debtDrive;
 
             int mask = BuildActiveDriverMask(
-                forcedLiquidations, indexDrive, breadthDrive, poolDrive, shockDrive, eventHint, eventDriverMask);
+                forcedLiquidations, indexDrive, breadthDrive, debtDrive, shockDrive, eventHint, eventDriverMask);
 
             if (Score >= 82.0)
             {
@@ -232,7 +220,7 @@ namespace CityStockMarket
                 SentimentDriver.EarningsBeat,
                 SentimentDriver.IndexRise,
                 SentimentDriver.ProfitStrong,
-                SentimentDriver.PoolGain);
+                SentimentDriver.DebtRelief);
             AppendMaskedDrivers(result, ActiveDriverMask, ref seenMask,
                 SentimentDriver.BubbleBurst,
                 SentimentDriver.Scrutiny,
@@ -242,7 +230,7 @@ namespace CityStockMarket
                 SentimentDriver.EarningsMiss,
                 SentimentDriver.IndexFall,
                 SentimentDriver.ProfitWeak,
-                SentimentDriver.PoolLoss);
+                SentimentDriver.DebtStrain);
 
             return result.ToArray();
         }
@@ -268,7 +256,7 @@ namespace CityStockMarket
             int forcedLiquidations,
             double indexDrive,
             double breadthDrive,
-            double poolDrive,
+            double debtDrive,
             double shockDrive,
             SentimentDriver eventHint,
             int eventDriverMask)
@@ -284,10 +272,10 @@ namespace CityStockMarket
                 mask |= 1 << (int)SentimentDriver.ProfitStrong;
             else if (breadthDrive <= -0.35)
                 mask |= 1 << (int)SentimentDriver.ProfitWeak;
-            if (poolDrive >= 0.35)
-                mask |= 1 << (int)SentimentDriver.PoolGain;
-            else if (poolDrive <= -0.35)
-                mask |= 1 << (int)SentimentDriver.PoolLoss;
+            if (debtDrive >= 0.35)
+                mask |= 1 << (int)SentimentDriver.DebtRelief;
+            else if (debtDrive <= -0.35)
+                mask |= 1 << (int)SentimentDriver.DebtStrain;
             if (eventDriverMask != 0)
                 mask |= eventDriverMask;
             else if (Math.Abs(shockDrive) >= 0.35)
@@ -323,23 +311,35 @@ namespace CityStockMarket
         internal const int MinPrice = 500;
         internal const int MaxPrice = 100_000;
         internal const int BasisPointScale = 10_000;
+        internal const int BaseFinanceFeeBps = 50;
+        internal const int MaxFinanceFeeBps = 150;
         internal const int MaxRiskShareLimit = 50_000;
-        internal const long MaxResidentCapitalLimit = 10_000_000_000L;
-        internal const long MaxResidentUnitLimit = 100_000_000_000_000L;
 
         private static readonly ChaosStageRules[] Stages =
         {
-            new ChaosStageRules(0, 10_000, 1_000, 200_000, 200_000, 1_000, 150_000_000L, 500, 2_000, 3),
-            new ChaosStageRules(1, 10_000, 1_500, 250_000, 250_000, 1_000, 200_000_000L, 800, 2_500, 3),
-            new ChaosStageRules(2, 20_000, 5_000, 1_000_000, 1_000_000, 2_000, 800_000_000L, 2_000, 4_000, 3),
-            new ChaosStageRules(3, 50_000, 20_000, 4_000_000, 4_000_000, 4_000, 3_000_000_000L, 5_000, 6_000, 3),
-            new ChaosStageRules(4, 100_000, 50_000, 10_000_000, 10_000_000, 8_000, 10_000_000_000L, 12_000, 8_000, 4)
+            new ChaosStageRules(0, 10_000, 1_000, 200_000, 200_000, 1_000),
+            new ChaosStageRules(1, 10_000, 1_500, 250_000, 250_000, 1_000),
+            new ChaosStageRules(2, 20_000, 5_000, 1_000_000, 1_000_000, 2_000),
+            new ChaosStageRules(3, 50_000, 20_000, 4_000_000, 4_000_000, 4_000),
+            new ChaosStageRules(4, 100_000, 50_000, 10_000_000, 10_000_000, 8_000)
         };
 
         internal static double Clamp(double value, double min, double max) => Math.Max(min, Math.Min(max, value));
 
         internal static long CommissionFor(long value, int commissionBps) =>
             (value * commissionBps + BasisPointScale / 2) / BasisPointScale;
+
+        internal static double MunicipalDebtRatio(int loanAmount, int creditLimit) =>
+            creditLimit > 0 && loanAmount > 0 ? Clamp((double)loanAmount / creditLimit, 0.0, 1.0) : 0.0;
+
+        internal static int CreditTier(double debtRatio) =>
+            debtRatio < 0.40 ? 0 : debtRatio < 0.60 ? 1 : debtRatio < 0.80 ? 2 : 3;
+
+        internal static int BrokerFinanceFeeBps(double debtRatio) =>
+            debtRatio < 0.40 ? BaseFinanceFeeBps : debtRatio < 0.60 ? 75 : debtRatio < 0.80 ? 100 : MaxFinanceFeeBps;
+
+        internal static long FinanceFeeFor(long baseAmount, int financeFeeBps) =>
+            (baseAmount * financeFeeBps + BasisPointScale / 2) / BasisPointScale;
 
         internal static decimal MonthlyDividendRate(bool active, int reportingLocations, long profit, long income, decimal multiplier) =>
             active && reportingLocations > 0 && profit > 0 && income > 0

@@ -40,6 +40,7 @@ namespace CityStockMarket
         private TaxSystem taxSystem;
         private PrefabSystem prefabs;
         private NameSystem names;
+        private LoanSystem loanSystem;
         private NativeParallelHashMap<Entity, BrandStatistics> results;
         private NativeParallelHashSet<Entity> activeBrands;
         private NativeParallelHashMap<BrandIndustryKey, IndustryActivity> productResults;
@@ -135,6 +136,7 @@ namespace CityStockMarket
             taxSystem = World.GetOrCreateSystemManaged<TaxSystem>();
             prefabs = World.GetOrCreateSystemManaged<PrefabSystem>();
             names = World.GetOrCreateSystemManaged<NameSystem>();
+            loanSystem = World.GetOrCreateSystemManaged<LoanSystem>();
             History = World.GetOrCreateSystemManaged<MarketHistorySaveSystem>().History;
             delistingSave = World.GetOrCreateSystemManaged<DelistingSaveSystem>();
             chaosSave = World.GetOrCreateSystemManaged<ChaosSaveSystem>();
@@ -245,6 +247,7 @@ namespace CityStockMarket
             cityMoney.Add(nextCityCash - cityCash);
             EntityManager.SetComponentData(citySystem.City, cityMoney);
             Book.CommitTransfer(nextCash);
+            if (!deposit) RecordTreasuryReturn();
             Revision++;
             return deposit ? MarketText.Get($"已从市财政划入 ₡{amount:N0}。", $"Transferred ₡{amount:N0} from the city treasury.") : MarketText.Get($"已向市财政划回 ₡{amount:N0}。", $"Returned ₡{amount:N0} to the city treasury.");
         }
@@ -479,7 +482,6 @@ namespace CityStockMarket
                 }
             }
             CheckRiskPositions();
-            if (TryReadCityMoney(out var funds) && !funds.m_Unlimited) ObserveResidentFund();
             CollectMarketMilestones(previousListingCount);
             ObserveChaosEventsAndSentiment();
             ObserveRelief(lastUpdateFrame);

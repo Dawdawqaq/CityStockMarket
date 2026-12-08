@@ -1,7 +1,6 @@
 import { bindValue, trigger, useValue } from "cs2/api";
 import { Tooltip } from "cs2/ui";
 import React, { useEffect, useState } from "react";
-import { stageLabel } from "./GrowthChart";
 import { useMarketText } from "./i18n";
 import { bindJsonValue, useJsonValue } from "./jsonBinding";
 
@@ -31,22 +30,14 @@ export interface FinanceState {
     finite: boolean;
     available: number;
     pendingCredit: number;
-    cash: number;
     loans: number;
-    accounts: number;
-    forfeited: number;
-    investing: boolean;
-    notice: string;
-    residentSettlement?: { contributed: number; redeemed: number; redemptions: number; forfeitures: number };
     positions: RiskPosition[];
     shareLimit: number;
     issueCap: number;
-    reserve: number;
-    maxContribution: number;
-    contributionPercent: number;
-    capitalLimit?: number;
+    financeFeeBps?: number;
+    creditTier?: number;
+    debtRatio?: number;
     stage?: number;
-    insolvent: boolean;
     issuedTickers?: number[];
 }
 
@@ -59,7 +50,7 @@ export interface RegulatoryState {
     sector?: number;
 }
 
-export enum FinanceAction { Margin = 1, Short, Close, Issue, EnableFund, StopFund, SettleInquiry, DefyInquiry, StabilizeMarket }
+export enum FinanceAction { Margin = 1, Short = 2, Close = 3, Issue = 4, SettleInquiry = 7, DefyInquiry = 8, StabilizeMarket = 9 }
 type OrderAction = FinanceAction.Margin | FinanceAction.Short | FinanceAction.Issue;
 
 const group = "cityStockMarket";
@@ -100,13 +91,13 @@ export function orderAmounts(shares: number, price: number, commissionBps: numbe
 }
 
 export function affordableMarginShares(state: FinanceState, price: number, commissionBps: number) {
-    if (!state.investing || state.pendingCredit > 0 || price <= 0) return 0;
+    if (state.pendingCredit > 0 || price <= 0) return 0;
     let low = 0;
     let high = state.shareLimit;
     while (low < high) {
         const shares = Math.ceil((low + high) / 2);
-        const { loan, debit } = orderAmounts(shares, price, commissionBps, FinanceAction.Margin);
-        if (loan <= state.cash && debit <= state.available) low = shares;
+        const { debit } = orderAmounts(shares, price, commissionBps, FinanceAction.Margin);
+        if (debit <= state.available) low = shares;
         else high = shares - 1;
     }
     return low;
@@ -125,11 +116,11 @@ export function affordableShortShares(state: FinanceState, price: number, commis
     return low;
 }
 
-export function liquidationPrice(shares: number, entryPrice: number, isShort: boolean, commissionBps: number) {
+export function liquidationPrice(shares: number, entryPrice: number, isShort: boolean, commissionBps: number, financeFeeBps = 50) {
     if (shares <= 0 || entryPrice <= 0) return 0;
     const notional = shares * entryPrice;
     const loan = isShort ? 0 : Math.floor(notional / 2);
-    const financeFee = isShort ? Math.floor((notional + 100) / 200) : Math.floor((loan + 100) / 200);
+    const financeFee = isShort ? commissionFor(notional, financeFeeBps) : commissionFor(loan, financeFeeBps);
     const escrow = isShort ? notional * 2 : 0;
 
     const needsLiquidation = (price: number) => {
@@ -171,10 +162,10 @@ export function liquidationDistancePercent(currentPrice: number, liqPrice: numbe
     return (liqPrice / currentPrice - 1) * 100;
 }
 
-function positionFinanceFee(shares: number, entryPrice: number, isShort: boolean) {
+function positionFinanceFee(shares: number, entryPrice: number, isShort: boolean, financeFeeBps = 50) {
     const notional = shares * entryPrice;
     const loan = isShort ? 0 : Math.floor(notional / 2);
-    return isShort ? Math.floor((notional + 100) / 200) : Math.floor((loan + 100) / 200);
+    return isShort ? commissionFor(notional, financeFeeBps) : commissionFor(loan, financeFeeBps);
 }
 
 function useChaosReceipt() {
@@ -219,113 +210,9 @@ function HelpBadge({ tip }: { tip: string }) {
     </Tooltip>;
 }
 
-export function ResidentFundPanel({ state, formatMoney, openRiskPortfolio }: {
-    state?: FinanceState;
-    formatMoney: (cents: number) => string;
-    openRiskPortfolio: () => void;
-}) {
-    const t = useMarketText();
-    const { busy, timedOut, feedback, dispatch } = useChaosReceipt();
-
-    if (!state?.ready) return <p className="csm-empty">{t("等待第一轮经营采样。", "Waiting for the first business sample.")}</p>;
-    if (!state.finite) return <p className="csm-empty">{t("居民资金池与杠杆交易需要普通资金档。", "The resident fund and margin trading require a finite-money save.")}</p>;
-
-    const poolStatus = state.insolvent
-        ? { label: t("无可赎回资产", "No redeemable assets"), tone: "loss" as const }
-        : state.investing && state.loans > 0
-            ? { label: t("放贷中 · 暂停新募集", "Lending · paused"), tone: "warning" as const }
-            : state.investing
-                ? { label: t("募集开放中", "Open"), tone: "active" as const }
-                : state.accounts > 0 && state.loans > 0
-                    ? { label: t("待还贷后赎回", "Awaiting repayment"), tone: "warning" as const }
-                    : state.accounts > 0
-                        ? { label: t("赎回进行中", "Redeeming"), tone: "active" as const }
-                        : { label: t("未开放", "Closed"), tone: undefined };
-
-    const statusDescription = state.insolvent
-        ? t("资金池资产已耗尽。请先停止募集，待完成现有份额结算后再重新开放。",
-            "The fund has no recoverable assets. Stop contributions and settle existing units before reopening.")
-        : state.investing && state.loans > 0
-            ? t("当前存在未还融资借款，系统已暂停吸纳新居民资金。全部融资仓位平仓还款后，募集会自动恢复。",
-                "New resident contributions pause while margin loans are open. Contributions resume automatically once all loans are repaid.")
-            : state.investing
-                ? t("每轮经营采样会从符合条件的本地家庭抽取一小部分超额储蓄入池，为你提供 2 倍杠杆资金。",
-                    "Each business sample draws a capped share of eligible households' surplus cash into the pool for 2× margin loans.")
-                : state.accounts > 0 && state.loans > 0
-                    ? t("已停止募集。还有 {0} 在贷本金尚未归还，全部融资仓位平仓后将分批退还给居民。",
-                        "Contributions are stopped. {0} in loans remains outstanding; redemptions begin in batches after all loans settle.",
-                        formatMoney(state.loans))
-                    : state.accounts > 0
-                        ? t("已停止募集且无在贷借款，系统正分批将资金退还给参与家庭。",
-                            "Contributions are stopped and all loans are settled. Funds are being redeemed to participating households in batches.")
-                        : t("开放后，系统会在后续采样中按规则向本地家庭募集资金供融资买入使用。资金用于放贷可能亏损。",
-                            "Once open, future samples collect surplus savings from local households for margin lending. Lending can lose principal.");
-
-    const fundAction = state.investing ? FinanceAction.StopFund : FinanceAction.EnableFund;
-    const forfeitedTip = t("已搬离城市的家庭会失去赎回权，其份额对应的可贷资金留在池中继续运作。",
-        "Departed households forfeit redemption rights; the cash backing their units stays in the pool for lending.");
-
-    return <section className="csm-chaos" aria-label={t("居民资金池", "Resident fund")}>
-        <div className="csm-chaos-summary csm-stat-group">
-            <FinanceMetric label={t("可贷现金", "Available to lend")} value={formatMoney(state.cash)} tone="csm-chaos-highlight" />
-            <FinanceMetric label={t("在贷本金", "Loans outstanding")} value={formatMoney(state.loans)} />
-            <FinanceMetric label={t("参与家庭", "Participating households")} value={state.accounts.toLocaleString()} />
-            <div className="csm-chaos-fund-status">
-                <small>{t("资金池状态", "Pool status")}</small>
-                <span className="csm-badge" data-tone={poolStatus.tone}>{poolStatus.label}</span>
-            </div>
-        </div>
-        <div className="csm-chaos-pool">
-            <section className="csm-chaos-pool-controls csm-surface">
-                <h2>{t("募集与赎回", "Contributions and redemptions")}</h2>
-                <p>{statusDescription}</p>
-                <div className="csm-chaos-pool-actions">
-                    <button className={state.investing ? "csm-button csm-ghost csm-ghost-outlined" : "csm-button csm-button--primary"} type="button" disabled={busy}
-                        onClick={() => dispatch(fundAction)}>
-                        {state.investing ? t("停止募集并安排赎回", "Stop & arrange redemptions") : t("开放居民资金池", "Open resident fund")}
-                    </button>
-                    {state.loans > 0 && <button className="csm-button csm-ghost csm-ghost-outlined" type="button" onClick={openRiskPortfolio}>
-                        {t("查看在贷融资仓位", "View margin positions")}
-                    </button>}
-                </div>
-                {feedback && <div className={`csm-status${timedOut ? " csm-feedback-warn" : " csm-feedback-ok"}`} role="status">{feedback}</div>}
-            </section>
-            <div className="csm-chaos-pool-activity">
-                <section className="csm-chaos-card csm-surface">
-                    <h3>{t("最近一轮变动", "Latest activity")}</h3>
-                    {state.residentSettlement ? <p>{t("入池 {0} · 赎回 {1} 户 / {2} · 离城注销 {3} 户",
-                        "{0} contributed · {1} households redeemed {2} · {3} departed",
-                        formatMoney(state.residentSettlement.contributed), state.residentSettlement.redemptions,
-                        formatMoney(state.residentSettlement.redeemed), state.residentSettlement.forfeitures)}</p>
-                        : <p>{t("暂无募集或赎回记录。", "No contribution or redemption activity yet.")}</p>}
-                    {state.forfeited > 0 && <p className="csm-chaos-inline-stat">
-                        <span>{t("离城留存资金 {0}", "Retained from departed households {0}", formatMoney(state.forfeited))}</span>
-                        <HelpBadge tip={forfeitedTip} />
-                    </p>}
-                    {state.pendingCredit > 0 && <p className="csm-feedback-warn">{t("待到账平仓款 {0}（投资账户腾出余额上限后自动入账）",
-                        "{0} in pending settlement (credits automatically once account headroom opens)",
-                        formatMoney(state.pendingCredit))}</p>}
-                </section>
-                <section className="csm-chaos-card csm-surface">
-                    <h3>{t("募集规则", "Fund rules")}</h3>
-                    <div className="csm-chaos-rules-list">
-                        <div className="csm-chaos-rule-row"><span>{t("单户投入", "Contribution")}</span><strong>{t("超额储蓄的 {0}%（单户上限 {1}）", "{0}% of surplus (max {1}/household)",
-                            state.contributionPercent, formatMoney(state.maxContribution * 100))}</strong></div>
-                        <div className="csm-chaos-rule-row"><span>{t("家庭备用金", "Household reserve")}</span><strong>{t("{0} 与上日消费 7 倍中较高者", "Greater of {0} or 7× yesterday's spending",
-                            formatMoney(state.reserve * 100))}</strong></div>
-                        <div className="csm-chaos-rule-row"><span>{t("资金池 / 单票杠杆上限", "Pool / Per-stock cap")}</span><strong>{t("{0} · {1} 股", "{0} · {1} sh",
-                            formatMoney(state.capitalLimit ?? 200_000_000), state.shareLimit.toLocaleString())}</strong></div>
-                        <div className="csm-chaos-rule-row"><span>{t("金融阶段", "Exchange tier")}</span><strong>{t("{0}（随城市发展自动扩容）", "{0} (scales automatically)", stageLabel(t, state.stage ?? 0))}</strong></div>
-                    </div>
-                </section>
-            </div>
-        </div>
-    </section>;
-}
-
 const riskAllocations = [25, 50, 100] as const;
 
-export function RiskOrderSection({ mode, listing, state, position, cash, commissionBps, formatMoney, openFund, modeSwitcher }: {
+export function RiskOrderSection({ mode, listing, state, position, cash, commissionBps, formatMoney, modeSwitcher }: {
     mode: "margin" | "short";
     listing: RiskListing;
     state: FinanceState;
@@ -333,7 +220,6 @@ export function RiskOrderSection({ mode, listing, state, position, cash, commiss
     cash: number;
     commissionBps: number;
     formatMoney: (cents: number) => string;
-    openFund: () => void;
     modeSwitcher: React.ReactNode;
 }) {
     const t = useMarketText();
@@ -347,6 +233,9 @@ export function RiskOrderSection({ mode, listing, state, position, cash, commiss
         clear();
     }, [listing.id, mode]);
 
+    const feeBps = state.financeFeeBps ?? 50;
+    const feePct = (feeBps / 100).toFixed(2);
+    const highDebtFee = feeBps > 50;
     const isMargin = mode === "margin";
     const managingPosition = position !== undefined && position.isShort === !isMargin;
     const action = isMargin ? FinanceAction.Margin : FinanceAction.Short;
@@ -357,20 +246,18 @@ export function RiskOrderSection({ mode, listing, state, position, cash, commiss
     const quantity = /^[1-9]\d*$/.test(amount) ? Number(amount) : 0;
     const validShares = quantity > 0 && quantity <= state.shareLimit;
     const amounts = orderAmounts(validShares ? quantity : 0, quote, commissionBps, action);
-    const previewLiq = validShares ? liquidationPrice(quantity, quote, !isMargin, commissionBps) : 0;
+    const previewLiq = validShares ? liquidationPrice(quantity, quote, !isMargin, commissionBps, feeBps) : 0;
 
-    const marginTip = t("最高 2 倍杠杆：自付 50% 本金，其余 50% 向居民资金池借入。平仓归还本金并收 0.5% 融资费；跌破强平价将触发强平。",
-        "Up to 2× leverage: pay 50% and borrow 50% from the resident fund. Closing repays principal plus a 0.5% fee; hitting the liquidation price forces settlement.");
-    const shortTip = t("看跌做空：股价越低赚得越多，上涨则会亏损。开仓锁定等额保证金，平仓按开仓额收 0.5% 借券费；涨破强平价将触发强平。",
-        "Profit when price drops; lose when it rises. Locks equal collateral, charges 0.5% of opening value on close, and liquidates above the liquidation price.");
+    const marginTip = t("最高 2 倍杠杆：自付 50% 本金，其余 50% 由券商授信垫资。平仓归还本金并按当前市政信用费率收取 {0}% 融资费（城市高负债会推高费率）；跌破强平价将触发强平。",
+        "Up to 2× leverage: pay 50% and finance 50% via broker credit. Closing repays principal plus a {0}% fee tied to municipal debt; hitting the liquidation price forces settlement.", feePct);
+    const shortTip = t("看跌做空：股价越低赚得越多，上涨则会亏损。开仓锁定等额保证金，平仓按开仓额收 {0}% 借券费（城市高负债会推高费率）；涨破强平价将触发强平。",
+        "Profit when price drops; lose when it rises. Locks equal collateral, charges {0}% of opening value on close (linked to municipal debt), and liquidates above the liquidation price.", feePct);
 
     const problem = !listing.active ? t("该股票当前停牌或尚未开盘。", "This stock is halted or awaiting its opening quote.")
         : position && !managingPosition ? t("该股已有另一种风险仓位，请先结清。", "Close the existing risk position on this stock first.")
         : !validShares ? t("请输入 1 至 {0} 股。", "Enter 1 to {0} shares.", state.shareLimit.toLocaleString())
-        : isMargin && !state.investing ? t("居民资金池未开放，无法借入资金。", "Resident fund is closed. Open it to borrow for margin.")
         : state.pendingCredit > 0 ? t("请先在资金划转中腾出账户余额，待平仓款到账后再开仓。", "Free account headroom for pending settlements before opening.")
         : amounts.debit > state.available ? t("可用保证金不足（当前可用 {0}）。", "Eligible cash is insufficient ({0} available).", formatMoney(state.available))
-        : isMargin && amounts.loan > state.cash ? t("居民池可贷现金不足，当前最多可融 {0} 股。", "Insufficient resident fund liquidity (up to {0} shares).", maxShares.toLocaleString())
         : "";
 
     if (managingPosition && position) {
@@ -378,10 +265,10 @@ export function RiskOrderSection({ mode, listing, state, position, cash, commiss
         const returnPct = debit > 0 ? ((position.pnl / debit) * 100).toFixed(2) : "0.00";
         const signedPct = `${position.pnl > 0 ? "+" : ""}${returnPct}%`;
         const signedPnl = `${position.pnl > 0 ? "+" : ""}${formatMoney(position.pnl)}`;
-        const liq = liquidationPrice(position.shares, position.entry, position.isShort, commissionBps);
+        const liq = liquidationPrice(position.shares, position.entry, position.isShort, commissionBps, feeBps);
         const dist = liquidationDistancePercent(quote, liq);
         const nearLiq = listing.active && liq > 0 && Math.abs(dist) < 15;
-        const feeEst = positionFinanceFee(position.shares, position.entry, position.isShort);
+        const feeEst = positionFinanceFee(position.shares, position.entry, position.isShort, feeBps);
         const detailTip = position.isShort
             ? t("开仓保证金+佣金 {0} · 托管总额 {1} · 预估借券费 {2}",
                 "Opening collateral & fee {0} · Total escrow {1} · Est. borrow fee {2}",
@@ -424,7 +311,7 @@ export function RiskOrderSection({ mode, listing, state, position, cash, commiss
                     <small className="csm-order-fee">
                         {!position.canClose ? t("停牌暂不可平仓", "Frozen while halted")
                             : !listing.active ? t("按停牌残值折算", "Halted recovery value")
-                            : t("已扣佣金与 0.5% 费用", "Net of fee & 0.5% charge")}
+                            : t("已扣佣金与 {0}% 费用", "Net of fee & {0}% charge", feePct)}
                     </small>
                 </div>
                 <button className="csm-submit csm-button csm-button--primary" data-action="close" type="button"
@@ -457,19 +344,17 @@ export function RiskOrderSection({ mode, listing, state, position, cash, commiss
         clear();
     }
 
-    const needFundOpen = isMargin && !state.investing;
     return <>
         <div className="csm-ticket-head">
             {modeSwitcher}
             <div className="csm-ticket-meta">
-                {needFundOpen ? <>
-                    <span data-tone="warning">{t("居民资金池未开放", "Resident fund closed")}</span>
-                    <button className="csm-button csm-ghost csm-inline-action" type="button" onClick={openFund}>{t("去开放", "Open fund")}</button>
-                </> : isMargin ? <>
-                    <span>{t("可贷 {0} · 最多可融 {1} 股", "Pool {0} · Max {1} sh", formatMoney(state.cash), maxShares.toLocaleString())}</span>
+                {isMargin ? <>
+                    <span>{t("2× 券商授信 · 最多可融 {0} 股", "2× Broker credit · Max {0} sh", maxShares.toLocaleString())}</span>
+                    {highDebtFee && <span className="csm-badge csm-ticket-meta-item" data-tone="warning">{t("高负债费率 {0}%", "Debt fee {0}%", feePct)}</span>}
                     <HelpBadge tip={marginTip} />
                 </> : <>
                     <span>{t("看跌做空 · 最多可空 {0} 股", "Bearish · Max {0} sh", maxShares.toLocaleString())}</span>
+                    {highDebtFee && <span className="csm-badge csm-ticket-meta-item" data-tone="warning">{t("高负债费率 {0}%", "Debt fee {0}%", feePct)}</span>}
                     <HelpBadge tip={shortTip} />
                 </>}
             </div>
@@ -494,7 +379,7 @@ export function RiskOrderSection({ mode, listing, state, position, cash, commiss
                         ? isMargin
                             ? t("借入 {0} · 强平 {1}", "Borrow {0} · Liq. {1}", formatMoney(amounts.loan), formatMoney(previewLiq))
                             : t("含佣金 {0} · 强平 {1}", "Incl. fee {0} · Liq. {1}", formatMoney(amounts.commission), formatMoney(previewLiq))
-                        : t("平仓费率 0.5%", "0.5% finance fee on close")}
+                        : t("平仓费率 {0}%", "{0}% finance fee on close", feePct)}
                 </small>
             </div>
             <button className="csm-submit csm-button csm-button--primary" data-action={isMargin ? "buy" : "sell"} type="button"
@@ -507,7 +392,7 @@ export function RiskOrderSection({ mode, listing, state, position, cash, commiss
             {riskAllocations.map(pct => <button className="csm-button csm-ghost" key={pct} type="button"
                 aria-pressed={allocation === pct} disabled={busy || !listing.active || maxShares < 1}
                 onClick={() => applyAllocation(pct)}>{pct === 100 ? t("最大", "Max") : `${pct}%`}</button>)}
-            <small>{t("平仓费率 0.5%", "0.5% fee on close")}</small>
+            <small>{t("平仓费率 {0}%", "{0}% fee on close", feePct)}</small>
             {state.available < cash && <span className="csm-chaos-inline-stat">
                 <small>{t("· 可用保证金 {0}", "· Eligible {0}", formatMoney(state.available))}</small>
                 <HelpBadge tip={t("不包含旧版赠送本金。", "Excludes legacy starting funds.")} />
@@ -516,9 +401,6 @@ export function RiskOrderSection({ mode, listing, state, position, cash, commiss
         <div className="csm-order-feedback" role="status">
             <div className={`csm-chaos-feedback-line${feedback ? " csm-feedback-ok" : problem ? " csm-feedback-warn" : ""}`}>
                 <span>{feedback || problem}</span>
-                {!feedback && needFundOpen && <button className="csm-button csm-ghost csm-inline-action" type="button" onClick={openFund}>
-                    {t("去开放居民资金池", "Open resident fund")}
-                </button>}
             </div>
         </div>
     </>;
@@ -607,13 +489,6 @@ export function ShareIssuePanel({ listing, state, formatMoney }: {
                 {feedback || problem || checkedIssue?.error || ""}
             </div>
         </section>}
-    </div>;
-}
-
-function FinanceMetric({ label, value, tone = "" }: { label: string; value: string; tone?: string }) {
-    return <div className="csm-stat">
-        <small>{label}</small>
-        <strong className={tone} title={value}>{value}</strong>
     </div>;
 }
 
