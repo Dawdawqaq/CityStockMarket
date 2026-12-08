@@ -13,11 +13,15 @@ Trade stocks driven by local businesses, track the city index and move eligible 
     <Tag Value="Code Mod" />
     <ModVersion Value="1.3.0" />
     <GameVersion Value="1.7.*" />
-    <ChangeLog><![CDATA[- 新增 2 倍券商授信融资买入、借券做空与企业增发认购，并联动原版城市银行贷款与信用评级调节券商融资费率
-- 新增全城市场情绪周期、平准托市、火灾/水电/垃圾/邮递/电信/用工经营冲击、错峰财报、空头逼空、双腔调财经动态与市民热议
-- 精英模式升级启用完整情绪周期、高息分红、大单滑点与内幕监管问询；轻松与自定义模式保持兼容，旧存档可无缝升级（升级前建议保留备份）
+    <ChangeLog><![CDATA[- 新增了 2 倍融资买入和借券做空，现在可以加杠杆做多或看跌做空；资金划转页会同步显示城市银行贷款和信用评级，城市负债越高，融资和借券费率也越高。
+- 新增了企业增发，现在可以认购新股直接给品牌旗下各营业点注资。
+- 新增了市场情绪周期、企业财报和逼空行情，市场大跌时可以动用国库资金平准托市。
+- 优化了财经动态，现在有更多动态展示，会结合水电、火灾、垃圾、邮递、网络和用工等城市经营情况播报，并加入了市民热议和历史抽屉。
+- 强化了精英模式，加入了完整情绪波动、高息分红、大单滑点和监管问询；兼容旧存档，升级前建议先备份。
 
-- Added 2x broker-credit margin trading, short selling, company share issues, and municipal loan/credit-tier linkage that scales broker financing fees
-- Added citywide market sentiment cycles, treasury stabilization, multi-factor city service & workforce disruptions, staggered earnings, short squeezes, dual-voice financial wire and citizen chatter
-- Elite preset now enables full sentiment swings, higher dividends, order slippage and regulatory audits; Relaxed and Custom remain compatible with seamless upgrades from existing saves (keep a backup before upgrading)]]></ChangeLog>
+- Added 2× margin trading and short selling so you can trade on leverage or bet against stocks; the Transfers page now shows your city bank loan and credit rating, and higher city debt raises financing fees.
+- Added company share issues so you can subscribe to new shares and fund a brand's branches directly.
+- Added market sentiment cycles, company earnings, and short squeezes, plus treasury stabilization to support the market during panics.
+- Improved the financial news feed with more variety tied to utilities, fires, garbage, mail, telecom, and workforce conditions, along with citizen chatter and a history drawer.
+- Expanded Elite mode with full sentiment swings, higher dividends, order slippage, and regulatory audits; existing saves remain compatible (back up your save before upgrading).]]></ChangeLog>
 </Publish>

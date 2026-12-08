@@ -15,11 +15,11 @@
 
 ## v1.3.0 更新日志
 
-- 新增券商 2 倍授信融资买入、借券做空与企业增发认购（普通资金档可用）。
-- 接入原版城市银行贷款与信用评级（AAA–BBB）：资金划转页只读展示负债与日息，城市高负债将压制市场情绪并推高券商融资/借券费率，化债减负可提振预期。
-- 新增全城市场情绪周期、市财政平准托市、多维公用与用工经营冲击、错峰财报、空头拥挤与逼空、双腔调财经频道、动态新闻抽屉与市民热议。
-- 精英模式升级启用完整情绪周期、高息分红、大单滑点、税率缓释传导与内幕监管问询；轻松与自定义模式保持兼容。
-- 新增独立金融账本存档块，支持现有 v1.0–v1.2.1 存档无缝升级（升级前建议保留备份）。
+- 新增了 2 倍融资买入和借券做空，现在可以加杠杆做多或看跌做空；资金划转页会同步显示城市银行贷款和信用评级，城市负债越高，融资和借券费率也越高。
+- 新增了企业增发，现在可以认购新股直接给品牌旗下各营业点注资。
+- 新增了市场情绪周期、企业财报和逼空行情，市场大跌时可以动用国库资金平准托市。
+- 优化了财经动态，现在有更多动态展示，会结合水电、火灾、垃圾、邮递、网络和用工等城市经营情况播报，并加入了市民热议和历史抽屉。
+- 强化了精英模式，加入了完整情绪波动、高息分红、大单滑点和监管问询；兼容旧存档，升级前建议先备份。
 
 ## v1.2.1 更新日志
 
@@ -87,11 +87,11 @@ dotnet build .\CityStockMarket.csproj -c Release "-p:LocalModsPath=$($PWD.Path)\
 
 ### v1.3.0 changelog
 
-- Added 2× broker-credit margin trading, short selling, and multi-branch company share issues (finite-money saves).
-- Integrated vanilla city bank loans & credit tiers (AAA–BBB): the Transfers page displays active debt and daily interest, while high municipal debt drags market sentiment and raises broker margin/short fees (0.50%–1.50%); paying down debt boosts sentiment.
-- Added citywide market sentiment cycles, treasury stabilization, multi-factor utility/workforce disruptions, staggered earnings, short squeezes, dual-voice financial wire, an expandable feed drawer, and citizen chatter.
-- Upgraded Elite mode with full sentiment swings, higher dividends, order slippage, gradual tax repricing, and regulatory audits while keeping Relaxed and Custom modes compatible.
-- Stored the extended financial ledger in a dedicated save block for seamless upgrades from v1.0–v1.2.1 saves (keep a backup before upgrading).
+- Added 2× margin trading and short selling so you can trade on leverage or bet against stocks; the Transfers page now shows your city bank loan and credit rating, and higher city debt raises financing fees.
+- Added company share issues so you can subscribe to new shares and fund a brand's branches directly.
+- Added market sentiment cycles, company earnings, and short squeezes, plus treasury stabilization to support the market during panics.
+- Improved the financial news feed with more variety tied to utilities, fires, garbage, mail, telecom, and workforce conditions, along with citizen chatter and a history drawer.
+- Expanded Elite mode with full sentiment swings, higher dividends, order slippage, and regulatory audits; existing saves remain compatible (back up your save before upgrading).
 
 ### v1.2.1 changelog
 
