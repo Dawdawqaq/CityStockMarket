@@ -590,7 +590,7 @@ function MarketWindow({ close, companyRequest }: { close: () => void; companyReq
                                     trigger(marketGroup, "setIndustryWatch", nextSector, nextProduct, favorite)} />
                         )}
                     </section> : treasury
-                    ? <TreasuryPanel cash={cash} state={snapshot.treasury} dividend={snapshot.dividend} dividendsEnabled={snapshot.dividendsEnabled !== false} /> : <div className="csm-body">
+                    ? <TreasuryPanel cash={cash} state={snapshot.treasury} dividend={snapshot.dividend} dividendsEnabled={snapshot.dividendsEnabled !== false} brokerLoans={finance?.loans ?? 0} /> : <div className="csm-body">
                     <aside className={`csm-list${portfolio ? " csm-holdings" : ""}`} aria-label={portfolio ? t("我的持仓", "My portfolio") : warehouse ? t("仓储筛选", "Warehouse filters") : t("上市公司", "Listed companies")}>
                         {!portfolio && <div className="csm-legend" aria-label={t("行业图例和筛选", "Sector filters and legend")}>
                             <button className="csm-button csm-segment" type="button" aria-pressed={sector === -1} onClick={() => changeSector(-1)}>{t("全部", "All")}</button>
@@ -673,7 +673,11 @@ function MarketWindow({ close, companyRequest }: { close: () => void; companyReq
                                                     {item.active ? "" : t("·停牌", "·Halt")}
                                                 </span>}
                                             </div>
-                                            <small>{t("{0} 股", "{0} shares", count(isRisk && risk ? risk.shares : item.shares))}</small>
+                                            <small>{isRisk && risk
+                                                ? (risk.isShort
+                                                    ? t("{0} 股 · 保证金 {1}", "{0} sh · Margin {1}", count(risk.shares), displayMoney(positionOpeningDebit(risk)))
+                                                    : t("{0} 股 · 自付 {1} + 融 {2}", "{0} sh · {1} + {2} loan", count(risk.shares), displayMoney(positionOpeningDebit(risk)), displayMoney(risk.debt)))
+                                                : t("{0} 股", "{0} shares", count(item.shares))}</small>
                                         </div>
                                     </div>
                                     {isRisk && risk ? <RiskPositionMetrics position={risk} /> : <PositionMetrics listing={item} />}
@@ -743,7 +747,7 @@ function MarketWindow({ close, companyRequest }: { close: () => void; companyReq
 
 const transferPresets = [100_000, 500_000, 1_000_000];
 
-function TreasuryPanel({ cash, state, dividend, dividendsEnabled }: { cash: number; state?: TreasuryState; dividend?: DividendResult; dividendsEnabled: boolean }) {
+function TreasuryPanel({ cash, state, dividend, dividendsEnabled, brokerLoans = 0 }: { cash: number; state?: TreasuryState; dividend?: DividendResult; dividendsEnabled: boolean; brokerLoans?: number }) {
     const t = useMarketText();
     const receipt = useValue(treasuryStatus);
     const [amount, setAmount] = useState("");
@@ -839,13 +843,13 @@ function TreasuryPanel({ cash, state, dividend, dividendsEnabled }: { cash: numb
                     <div role="status">{transferResult || t("本会话尚未划转", "No transfers this session")}</div>
                 </section>
                 <DividendReceipt dividend={dividend} enabled={dividendsEnabled} />
-                <MunicipalCreditCard state={state} />
+                <MunicipalCreditCard state={state} brokerLoans={brokerLoans} />
             </div>
         </div>
     </section>;
 }
 
-function MunicipalCreditCard({ state }: { state?: TreasuryState }) {
+function MunicipalCreditCard({ state, brokerLoans = 0 }: { state?: TreasuryState; brokerLoans?: number }) {
     const t = useMarketText();
     const creditLimit = state?.creditLimit ?? 0;
     const loanAmount = state?.loanAmount ?? 0;
@@ -883,6 +887,10 @@ function MunicipalCreditCard({ state }: { state?: TreasuryState }) {
                         dailyInterestRate.toFixed(2), wholeMoney(dailyPayment), feePct, tierCode)
                     : t("0.00% · {0}% ({1})", "0.00% · {0}% ({1})", feePct, tierCode)}</strong>
             </div>
+            <div className="csm-credit-row">
+                <span>{t("券商融资占用（独立于银行贷）", "Broker margin credit (separate)")}</span>
+                <strong>{brokerLoans > 0 ? money(brokerLoans) : t("当前无券商融资", "None")}</strong>
+            </div>
         </div>
     </section>;
 }
@@ -916,9 +924,11 @@ function PortfolioSummary({ cash, holdings, riskPositions }: { cash: number; hol
     }
     let riskEquity = 0;
     let riskProfit = 0;
+    let brokerLoans = 0;
     for (const position of riskPositions) {
         riskEquity += position.equity;
         riskProfit += position.pnl;
+        if (!position.isShort) brokerLoans += position.debt;
     }
     const spotProfit = marketValue - cost;
     const totalProfit = spotProfit + riskProfit;
@@ -929,6 +939,7 @@ function PortfolioSummary({ cash, holdings, riskPositions }: { cash: number; hol
             <div><small>{t("总资产", "Total assets")}</small><strong className="csm-net-worth" title={money(totalAssets)}>{displayMoney(totalAssets)}</strong></div>
             <div><small>{riskPositions.length > 0 ? t("现货市值", "Spot value") : t("持仓市值", "Market value")}</small><strong title={money(marketValue)}>{displayMoney(marketValue)}</strong></div>
             {riskPositions.length > 0 && <div><small>{t("杠杆/做空净值", "Margin/Short equity")}</small><strong title={money(riskEquity)}>{displayMoney(riskEquity)}</strong></div>}
+            {brokerLoans > 0 && <div><small>{t("券商融资占用", "Broker credit")}</small><strong title={money(brokerLoans)}>{displayMoney(brokerLoans)}</strong></div>}
             <div><small>{t("浮动盈亏", "Unrealized P/L")}</small><strong className={direction(totalProfit)} title={signedMoney(totalProfit)}>{displayGain(totalProfit)}</strong></div>
         </section>
     );
@@ -1037,7 +1048,9 @@ function RiskPositionMetrics({ position }: { position: RiskPosition }) {
 
     return (
         <>
-            <div className="csm-holding-metric csm-number" title={t("预计平仓净值 {0} · 开仓价 {1}", "Est. equity {0} · Entry {1}", money(position.equity), entryPrice)}>
+            <div className="csm-holding-metric csm-number" title={position.isShort
+                ? t("预计平仓净值 {0} · 开仓价 {1} · 保证金 {2}", "Est. equity {0} · Entry {1} · Margin {2}", money(position.equity), entryPrice, money(debit))
+                : t("预计平仓净值 {0} · 开仓价 {1} · 自付 {2} · 券商垫资 {3}", "Est. equity {0} · Entry {1} · Paid {2} · Broker {3}", money(position.equity), entryPrice, money(debit), money(position.debt))}>
                 <span>{displayMoney(position.equity)}</span><small>{entryPrice}</small>
             </div>
             <div className={`csm-holding-metric ${direction(position.pnl)} csm-number`} title={signedMoney(position.pnl)}>

@@ -295,9 +295,13 @@ export function RiskOrderSection({ mode, listing, state, position, cash, commiss
             <div className="csm-order">
                 <div className="csm-risk-close-metrics">
                     <div className="csm-risk-metric-item">
-                        <small>{t("投入保证金", "Margin paid")}</small>
+                        <small>{position.isShort ? t("投入保证金", "Collateral paid") : t("自付本金", "Self-paid")}</small>
                         <span className="csm-chaos-inline-stat"><strong>{formatMoney(debit)}</strong><HelpBadge tip={detailTip} /></span>
                     </div>
+                    {!position.isShort && <div className="csm-risk-metric-item">
+                        <small>{t("券商垫资", "Broker credit")}</small>
+                        <strong>{formatMoney(position.debt)}</strong>
+                    </div>}
                     <div className="csm-risk-metric-item">
                         <small>{t("强平参考价", "Liq. price")}</small>
                         <strong data-tone={nearLiq ? "warning" : undefined}>{liq > 0 ? formatMoney(liq) : "—"}</strong>
